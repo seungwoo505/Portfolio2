@@ -8,6 +8,7 @@ const {
     getPlainBody,
     logger
 } = require('../common');
+const { AuthenticationError } = require('../../../../utils/authentication-error');
 
 const router: Router = express.Router();
 
@@ -61,6 +62,12 @@ const router: Router = express.Router();
  *               $ref: '#/components/schemas/ErrorResponse'
  *       '401':
  *         description: 인증 토큰이 없거나 유효하지 않음
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       '500':
+ *         description: 토큰 갱신 처리 중 서버 오류
  *         content:
  *           application/json:
  *             schema:
@@ -126,6 +133,13 @@ router.post('/refresh', async (req: Request, res: Response) => {
         });
     } catch (error) {
         if (!isRequestActive()) return;
+        if (!(error instanceof AuthenticationError)) {
+            logger.error('토큰 갱신 처리 오류', buildErrorLog(error, req));
+            return res.status(500).json({
+                success: false,
+                message: '토큰 갱신 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.'
+            });
+        }
         logger.warn('토큰 재발급 실패', buildErrorLog(error, req));
         res.status(401).json({
             success: false,

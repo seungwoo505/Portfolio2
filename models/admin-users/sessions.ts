@@ -7,6 +7,7 @@ const {
     logger,
     parseIntegerEnv
 } = require('./common');
+const { AuthenticationError } = require('../../utils/authentication-error');
 
 module.exports = {
     /**
@@ -61,7 +62,7 @@ module.exports = {
         const session = await this.getActiveSession(sessionId);
 
         if (!session || Number(session.admin_id) !== Number(adminId)) {
-            throw new Error('세션이 만료되었거나 로그아웃되었습니다.');
+            throw new AuthenticationError('세션이 만료되었거나 로그아웃되었습니다.');
         }
 
         return session;
@@ -78,7 +79,7 @@ module.exports = {
         const tokenHash = this.hashToken(refreshToken);
 
         if (session.refresh_token_hash !== tokenHash) {
-            throw new Error('Refresh Token 세션이 유효하지 않습니다.');
+            throw new AuthenticationError('Refresh Token 세션이 유효하지 않습니다.');
         }
 
         await executeQuery(`
@@ -100,11 +101,12 @@ module.exports = {
      * @returns {Promise<string>} 처리 결과
      */
     async rotateRefreshSession(refreshToken, decoded, user, ipAddress, isRequestActive = () => true) {
-        await this.verifyRefreshSession(refreshToken, decoded);
+        const originalSession = await this.verifyRefreshSession(refreshToken, decoded);
 
         const newRefreshToken = this.generateRefreshToken(user, ipAddress, decoded.sid);
+        const newRefreshTokenHash = this.hashToken(newRefreshToken);
 
-        return await executeTransaction(async connection => {
+        await executeTransaction(async connection => {
             const db = createQueryContext(connection);
             if (!isRequestActive()) {
                 throw new Error('요청이 종료되어 토큰 갱신을 취소했습니다.');
@@ -121,7 +123,7 @@ module.exports = {
                     AND revoked_at IS NULL
                     AND expires_at > NOW()
             `, [
-                this.hashToken(newRefreshToken),
+                newRefreshTokenHash,
                 this.getRefreshTokenExpiresAt(),
                 decoded.sid,
                 decoded.id,
@@ -129,7 +131,7 @@ module.exports = {
             ]);
 
             if (result.affectedRows !== 1) {
-                throw new Error('Refresh Token 세션이 유효하지 않습니다.');
+                throw new AuthenticationError('Refresh Token 세션이 유효하지 않습니다.');
             }
             // SQL 대기 중 408 또는 연결 종료가 확인되면 교체를 커밋하지 않는다.
             if (!isRequestActive()) {
@@ -138,6 +140,28 @@ module.exports = {
 
             return newRefreshToken;
         });
+
+        // COMMIT 응답 대기 중 요청이 끝났다면 전달하지 못한 교체만 조건부로 되돌린다.
+        // 후속 교체나 로그아웃/비밀번호 변경에 의한 폐기는 절대로 덮어쓰지 않는다.
+        if (!isRequestActive()) {
+            await executeQuery(`
+                UPDATE admin_sessions
+                SET refresh_token_hash = ?, expires_at = ?
+                WHERE session_id = ?
+                    AND admin_id = ?
+                    AND refresh_token_hash = ?
+                    AND revoked_at IS NULL
+            `, [
+                originalSession.refresh_token_hash,
+                originalSession.expires_at,
+                decoded.sid,
+                decoded.id,
+                newRefreshTokenHash
+            ]);
+            throw new Error('요청이 종료되어 토큰 갱신을 취소했습니다.');
+        }
+
+        return newRefreshToken;
     },
 
     /**

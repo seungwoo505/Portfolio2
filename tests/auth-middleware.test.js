@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createResponse, loadAuthMiddleware } = require('./helpers/admin-auth-fixture');
+const { AuthenticationError } = require('../utils/authentication-error');
 
 test('권한을 낮춘 계정은 기존 최고 관리자 토큰으로 권한 검사를 우회할 수 없다', async () => {
     const { authenticateToken, requirePermission } = loadAuthMiddleware({
@@ -71,7 +72,7 @@ test('authenticateToken refreshes an expired access token with a valid refresh s
     let verifiedRefreshSession = false;
     const AdminUsers = {
         verifyToken: () => {
-            throw new Error('expired');
+            throw new AuthenticationError('expired');
         },
         verifyRefreshToken: (token) => {
             assert.equal(token, 'refresh-token');

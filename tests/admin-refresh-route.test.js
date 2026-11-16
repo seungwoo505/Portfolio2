@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { AuthenticationError } = require('../utils/authentication-error');
 const {
     loadAuthRoute,
     requestJson
@@ -9,7 +10,7 @@ test('admin refresh returns a generic failure message for invalid tokens', async
     const router = loadAuthRoute({
         AdminUsers: {
             verifyRefreshToken: () => {
-                throw new Error('유효하지 않은 Refresh Token입니다.');
+                throw new AuthenticationError('유효하지 않은 Refresh Token입니다.');
             }
         }
     });

@@ -2,6 +2,7 @@ const {
     crypto,
     jwt
 } = require('./common');
+const { AuthenticationError } = require('../../utils/authentication-error');
 
 module.exports = {
     /**
@@ -60,7 +61,7 @@ module.exports = {
             }
             return decoded;
         } catch (error) {
-            throw new Error('유효하지 않은 토큰입니다.');
+            throw new AuthenticationError('유효하지 않은 토큰입니다.');
         }
     },
 
@@ -77,7 +78,7 @@ module.exports = {
             }
             return decoded;
         } catch (error) {
-            throw new Error('유효하지 않은 Refresh Token입니다.');
+            throw new AuthenticationError('유효하지 않은 Refresh Token입니다.');
         }
     },
 

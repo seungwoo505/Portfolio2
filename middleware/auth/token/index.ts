@@ -4,6 +4,7 @@ const { logger } = require('../common');
 const { authenticateAccessToken } = require('./access');
 const { extractAuthTokens, getClientIp } = require('./context');
 const { refreshAccessToken } = require('./refresh');
+const { AuthenticationError } = require('../../../utils/authentication-error');
 
 type AuthError = {
     statusCode: number;
@@ -57,8 +58,9 @@ const authenticateToken: RequestHandler = async (req, res, next) => {
 
             req.admin = result.admin;
             return next();
-        } catch (_tokenError) {
+        } catch (tokenError) {
             if (req.aborted || responseEnded(res)) return;
+            if (!(tokenError instanceof AuthenticationError)) throw tokenError;
             if (!refreshToken) {
                 return sendExpiredTokenError(res);
             }
@@ -74,6 +76,7 @@ const authenticateToken: RequestHandler = async (req, res, next) => {
                 return next();
             } catch (refreshError) {
                 if (req.aborted || responseEnded(res)) return;
+                if (!(refreshError instanceof AuthenticationError)) throw refreshError;
                 logger.warn('토큰 재발급 실패', {
                     error: getErrorMessage(refreshError),
                     ip: getClientIp(req)

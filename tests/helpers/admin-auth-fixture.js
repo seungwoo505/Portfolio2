@@ -9,6 +9,9 @@ const {
 process.env.JWT_SECRET = 'unit-test-access-secret';
 process.env.JWT_REFRESH_SECRET = 'unit-test-refresh-secret';
 
+// MySQL DATETIME 문자열은 UTC DB 값이며 호스트의 로컬 시간으로 해석하지 않는다.
+const databaseTime = value => value instanceof Date ? value.getTime() : Date.parse(value.replace(' ', 'T') + 'Z');
+
 const normalizeSql = (query) => query.replace(/\s+/g, ' ').trim().toLowerCase();
 
 const adminUsersModules = [
@@ -143,10 +146,10 @@ const createAdminUsersFixture = async ({ password = 'correct-password', hooks = 
         if (sql.includes('update admin_sessions') && sql.includes('refresh_token_hash')) {
             const session = sessions.find((item) => (
                 item.session_id === params[2]
-                && !item.revoked_at
+                && (!sql.includes('and revoked_at is null') || !item.revoked_at)
                 && (!sql.includes('and admin_id = ?') || Number(item.admin_id) === Number(params[3]))
                 && (!sql.includes('and refresh_token_hash = ?') || item.refresh_token_hash === params[4])
-                && (!sql.includes('and expires_at > now()') || item.expires_at > new Date())
+                && (!sql.includes('and expires_at > now()') || databaseTime(item.expires_at) > databaseNow())
             ));
             if (session) {
                 session.refresh_token_hash = params[0];
@@ -231,7 +234,7 @@ const createAdminUsersFixture = async ({ password = 'correct-password', hooks = 
             const session = sessions.find((item) => (
                 item.session_id === params[0]
                 && !item.revoked_at
-                && item.expires_at > new Date()
+                && databaseTime(item.expires_at) > databaseNow()
             ));
             return session ? [{ ...session }] : [];
         }
@@ -248,11 +251,13 @@ const createAdminUsersFixture = async ({ password = 'correct-password', hooks = 
                 execute: async (query, params) => [await execute(query, params, context)],
                 commit: async () => {
                     transactionCalls.push({ event: 'commit', connectionId: context.id });
+                    await hooks.beforeCommit?.({ connectionId: context.id });
                     if (context.state) {
                         Object.assign(adminUser, context.state.adminUser);
                         sessions.splice(0, sessions.length, ...context.state.sessions);
                     }
                     unlock(context);
+                    await hooks.afterCommit?.({ connectionId: context.id });
                 },
                 rollback: async () => {
                     transactionCalls.push({ event: 'rollback', connectionId: context.id });
