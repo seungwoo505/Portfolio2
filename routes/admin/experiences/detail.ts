@@ -7,7 +7,7 @@ const { authenticateToken, requirePermission, logActivity } = require('../../../
 const {
     getExperiencePayload,
     mapExperienceBody,
-    validateRequiredExperiencePayload
+    validateExperiencePayload
 } = require('./payload');
 
 const router = express.Router();
@@ -58,6 +58,11 @@ const router = express.Router();
  *               description:
  *                 type: string
  *                 nullable: true
+ *               achievements:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                 description: 생략하면 기존 성과를 유지하며 빈 배열을 보내면 모두 지웁니다.
  *               start_date:
  *                 type: string
  *                 nullable: true
@@ -114,6 +119,10 @@ const router = express.Router();
  *                     description:
  *                       type: string
  *                       nullable: true
+ *                     achievements:
+ *                       type: array
+ *                       items:
+ *                         type: string
  *                     start_date:
  *                       type: string
  *                       nullable: true
@@ -235,7 +244,7 @@ router.put('/experiences/:id',
             }
 
             const body = getExperiencePayload(req);
-            const validationError = validateRequiredExperiencePayload(body);
+            const validationError = validateExperiencePayload(body);
             if (validationError) {
                 return res.status(400).json({
                     success: false,

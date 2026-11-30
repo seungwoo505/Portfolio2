@@ -7,7 +7,7 @@ const { authenticateToken, requirePermission, logActivity } = require('../../../
 const {
     getExperiencePayload,
     mapExperienceBody,
-    validateRequiredExperiencePayload
+    validateExperiencePayload
 } = require('./payload');
 
 const router = express.Router();
@@ -69,6 +69,11 @@ const router = express.Router();
  *                       description:
  *                         type: string
  *                         nullable: true
+ *                       achievements:
+ *                         type: array
+ *                         items:
+ *                           type: string
+ *                         description: 등록된 성과가 없으면 빈 배열을 반환합니다.
  *                       start_date:
  *                         type: string
  *                         nullable: true
@@ -139,6 +144,10 @@ const router = express.Router();
  *               description:
  *                 type: string
  *                 nullable: true
+ *               achievements:
+ *                 type: array
+ *                 items:
+ *                   type: string
  *               start_date:
  *                 type: string
  *                 nullable: true
@@ -195,6 +204,10 @@ const router = express.Router();
  *                     description:
  *                       type: string
  *                       nullable: true
+ *                     achievements:
+ *                       type: array
+ *                       items:
+ *                         type: string
  *                     start_date:
  *                       type: string
  *                       nullable: true
@@ -268,7 +281,7 @@ router.post('/experiences',
     async (req, res) => {
         try {
             const body = getExperiencePayload(req);
-            const validationError = validateRequiredExperiencePayload(body);
+            const validationError = validateExperiencePayload(body);
             if (validationError) {
                 return res.status(400).json({
                     success: false,

@@ -9,7 +9,7 @@ stubRootModule(['log.ts'], createNoopLogger());
 const { runMigration } = require('../migrations/init.ts');
 const migrationNames = [
     '001_schema.sql', '002_seed_admin.ts', '003_admin_sessions.sql',
-    '004_blog_block_content.ts', '005_project_block_content.ts'
+    '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts'
 ];
 
 const createFixture = (t, { applied = [], failSql } = {}) => {
@@ -50,7 +50,7 @@ const createFixture = (t, { applied = [], failSql } = {}) => {
     return { names, statements, recorded, clearFailure() { failSql = undefined; }, get closed() { return closed; } };
 };
 
-test('실제 마이그레이션 진입점은 SQL과 TS seed/콘텐츠 변경을 순서대로 실행하고 재실행을 건너뛴다', async (t) => {
+test('실제 마이그레이션 진입점은 SQL과 TS 변경을 순서대로 실행하고 재실행을 건너뛴다', async (t) => {
     const fixture = createFixture(t);
     await runMigration();
     assert.deepEqual(fixture.recorded, migrationNames);
@@ -61,6 +61,7 @@ test('실제 마이그레이션 진입점은 SQL과 TS seed/콘텐츠 변경을 
             assert.ok(fixture.statements.some(({ sql }) => sql.startsWith(`ALTER TABLE ${table} ADD COLUMN ${column} `)));
         }
     }
+    assert.ok(fixture.statements.some(({ sql }) => sql === 'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'));
     const mutations = fixture.statements.filter(({ sql }) => /^(INSERT|ALTER|CREATE TABLE IF NOT EXISTS (?!schema_migrations))/.test(sql)).length;
     await runMigration();
     assert.deepEqual(fixture.recorded, migrationNames);
@@ -72,9 +73,11 @@ test('이전 JS 적용 기록은 같은 이름의 TS 마이그레이션 재실�
     const applied = ['001_schema.sql', '002_seed_admin.js', '003_admin_sessions.sql', '004_blog_block_content.js', '005_project_block_content.js'];
     const fixture = createFixture(t, { applied });
     await runMigration();
-    assert.deepEqual(fixture.recorded, []);
-    assert.deepEqual([...fixture.names], applied, '기존 이력을 변경하지 않는다');
-    assert.equal(fixture.statements.some(({ sql }) => /^(INSERT|ALTER)/.test(sql)), false);
+    assert.deepEqual(fixture.recorded, ['006_experience_achievements.ts']);
+    assert.deepEqual([...fixture.names], [...applied, ...fixture.recorded], '기존 이력을 변경하지 않는다');
+    assert.deepEqual(fixture.statements.filter(({ sql }) => sql.startsWith('ALTER')).map(({ sql }) => sql), [
+        'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'
+    ]);
     assert.equal(fixture.closed, 1);
 });
 

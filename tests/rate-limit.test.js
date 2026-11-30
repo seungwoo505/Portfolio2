@@ -44,7 +44,7 @@ const loadRateLimitersWithEnv = (env) => {
 const withLimiterServer = async (limiter, callback) => {
     const app = express();
     app.use(limiter);
-    app.get('/ok', (_req, res) => {
+    app.all('/ok', (_req, res) => {
         res.json({ success: true });
     });
 
@@ -62,8 +62,8 @@ const withLimiterServer = async (limiter, callback) => {
     }
 };
 
-const getJson = async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/ok`);
+const requestJson = async (baseUrl, method = 'GET') => {
+    const response = await fetch(`${baseUrl}/ok`, { method });
     return {
         status: response.status,
         body: await response.json()
@@ -106,8 +106,8 @@ test('public, AI, and monitoring limiters count successful requests', async () =
             limiters.monitoringLimiter
         ]) {
             await withLimiterServer(limiter, async (baseUrl) => {
-                const first = await getJson(baseUrl);
-                const second = await getJson(baseUrl);
+                const first = await requestJson(baseUrl);
+                const second = await requestJson(baseUrl);
 
                 assert.equal(first.status, 200);
                 assert.equal(first.body.success, true);
@@ -123,6 +123,23 @@ test('public, AI, and monitoring limiters count successful requests', async () =
     }
 });
 
+test('문의 상태 GET은 문의 제출 한도를 소진하지 않는다', async () => {
+    const { limiters, restore } = loadRateLimitersWithEnv({ CONTACT_RATE_LIMIT_MAX: 1 });
+
+    try {
+        await withLimiterServer(limiters.contactLimiter, async (baseUrl) => {
+            assert.equal((await requestJson(baseUrl)).status, 200);
+            assert.equal((await requestJson(baseUrl, 'POST')).status, 200);
+            assert.equal((await requestJson(baseUrl)).status, 200);
+            const limited = await requestJson(baseUrl, 'POST');
+            assert.equal(limited.status, 429);
+            assert.match(limited.body.message, /잠시 후 다시 시도/);
+        });
+    } finally {
+        restore();
+    }
+});
+
 test('login limiter does not count successful requests', async () => {
     const { limiters, restore } = loadRateLimitersWithEnv({});
 
@@ -131,7 +148,7 @@ test('login limiter does not count successful requests', async () => {
             const responses = [];
 
             for (let index = 0; index < 6; index += 1) {
-                responses.push(await getJson(baseUrl));
+                responses.push(await requestJson(baseUrl));
             }
 
             assert.deepEqual(

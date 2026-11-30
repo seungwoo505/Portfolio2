@@ -1,13 +1,18 @@
 import type { Request } from 'express';
 
+const logger = require('../../../log');
 const { CacheUtils, cacheKey, hashCachePart } = require('./cache');
 const { PUBLIC_VIEW_DEDUPE_TTL_SECONDS } = require('./config');
+
+type ViewTarget = { id: number; view_count: number };
+type ViewResult = { counted: boolean; view_count: number | null };
 
 type IncrementViewOptions = {
     resourceType: string;
     slug: string;
     req: Request;
-    increment: () => Promise<unknown> | unknown;
+    loadTarget: () => Promise<ViewTarget | null>;
+    increment: (id: number) => Promise<boolean>;
     invalidate: () => void;
 };
 
@@ -23,19 +28,49 @@ const getViewDedupeKey = (resourceType: string, slug: string, req: Request): str
     getClientFingerprint(req)
 );
 
-const incrementViewOnce = async ({ resourceType, slug, req, increment, invalidate }: IncrementViewOptions): Promise<boolean> => {
+const incrementViewOnce = async ({ resourceType, slug, req, loadTarget, increment, invalidate }: IncrementViewOptions): Promise<ViewResult | null> => {
+    const target = await loadTarget();
+    if (!target) return null;
+
     const dedupeKey = getViewDedupeKey(resourceType, slug, req);
     if (!CacheUtils.claim(dedupeKey, PUBLIC_VIEW_DEDUPE_TTL_SECONDS)) {
-        return false;
+        return { counted: false, view_count: target.view_count };
     }
 
+    let counted: boolean;
     try {
-        await increment();
-        invalidate();
-        return true;
+        counted = await increment(target.id);
     } catch (error) {
         CacheUtils.release(dedupeKey);
         throw error;
+    }
+
+    if (counted) {
+        try {
+            invalidate();
+        } catch (error) {
+            logger.error('조회수 캐시 무효화 실패', {
+                requestId: req.requestId,
+                resourceType,
+                slug,
+                error: error instanceof Error ? error.message : String(error)
+            });
+        }
+    } else {
+        CacheUtils.release(dedupeKey);
+    }
+
+    try {
+        const current = await loadTarget();
+        return { counted, view_count: current?.id === target.id ? current.view_count : null };
+    } catch (error) {
+        logger.error('갱신 후 조회수 읽기 실패', {
+            requestId: req.requestId,
+            resourceType,
+            slug,
+            error: error instanceof Error ? error.message : String(error)
+        });
+        return { counted, view_count: null };
     }
 };
 

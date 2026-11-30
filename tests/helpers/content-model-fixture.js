@@ -40,6 +40,15 @@ const getModelModules = (modelPath) => {
         return projectModelModules;
     }
 
+    if (modelPath.join('/') === 'models/experiences.ts') {
+        return [
+            modelPath,
+            ...['index', 'mappers', 'mutations', 'queries', 'timeline'].map((module) => (
+                ['models', 'experiences', `${module}.ts`]
+            ))
+        ];
+    }
+
     return [modelPath];
 };
 

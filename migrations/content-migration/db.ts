@@ -7,6 +7,7 @@ const createPool = (database) => mysql.createPool({
     password: process.env.DB_PASSWORD || '',
     database,
     charset: 'utf8mb4',
+    jsonStrings: true,
     waitForConnections: true,
     connectionLimit: 5,
     timezone: 'Z'

@@ -193,9 +193,10 @@ router.get('/experiences', async (req: Request, res: Response) => {
     try {
         const type = toStringValue(req.query.type).trim() || null;
         const key = cacheKey('experiences', stableStringify({ type }));
-        const data = await cached(key, () => (
-            type ? Experiences.getByType(type) : Experiences.getAll()
-        ));
+        const data = await cached(key, async () => {
+            const experiences = type ? await Experiences.getByType(type) : await Experiences.getAll();
+            return experiences.map(({ achievements, ...experience }: Record<string, unknown>) => experience);
+        });
 
         return ok(res, data);
     } catch (error) {
@@ -205,7 +206,10 @@ router.get('/experiences', async (req: Request, res: Response) => {
 
 router.get('/experiences/timeline', async (req: Request, res: Response) => {
     try {
-        const data = await cached(cacheKey('experiences', 'timeline'), () => Experiences.getTimeline());
+        const data = await cached(cacheKey('experiences', 'timeline'), async () => {
+            const timeline = await Experiences.getTimeline();
+            return timeline.map(({ achievements, company, ...experience }: Record<string, unknown>) => experience);
+        });
         return ok(res, data);
     } catch (error) {
         return fail(res, error, req, '타임라인 정보를 가져오는데 실패했습니다.');

@@ -51,7 +51,7 @@ const loadPublicRoute = ({
     ContactMessages = {},
     Experiences = {},
     Interests = {},
-    SiteSettings = {},
+    SiteSettings = { getValue: async () => null },
     CacheUtils = createCacheStub()
 } = {}) => {
     clearRootModules([

@@ -46,7 +46,7 @@ const router = express.Router();
  *                       company:
  *                         type: string
  *                         nullable: true
- *                         description: company_or_institution의 입력 별칭이며 둘 다 주면 company가 우선합니다.
+ *                         description: company_or_institution과 동일한 값입니다.
  *                       company_or_institution:
  *                         type: string
  *                         nullable: true
@@ -56,6 +56,11 @@ const router = express.Router();
  *                       description:
  *                         type: string
  *                         nullable: true
+ *                       achievements:
+ *                         type: array
+ *                         items:
+ *                           type: string
+ *                         description: 등록된 성과가 없으면 빈 배열을 반환합니다.
  *                       start_date:
  *                         type: string
  *                         nullable: true

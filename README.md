@@ -246,6 +246,8 @@ TRUST_PROXY=1
 
 `.env.example`은 개발용 예시 파일입니다. `NODE_ENV=production`에서는 `change_me`, `example.com`, `your-*` 같은 placeholder 값, 32자 미만 JWT secret, 동일한 access/refresh secret, 짧은 bootstrap password가 서버 시작 단계에서 차단됩니다.
 
+개발 환경에서 `LOCALHOST`를 루프백 주소로 설정하면 같은 프로토콜과 포트의 `localhost`, `127.0.0.1`, `[::1]` Origin을 허용합니다.
+
 운영 배포 시 TLS 인증서는 Nginx 같은 리버스 프록시에서 처리합니다. Node 서버는 내부 HTTP 포트로만 실행되며, 외부 HTTPS 요청은 프록시를 통해 전달합니다.
 
 `TRUST_PROXY`는 리버스 프록시 없이 직접 실행하면 `0`으로 둡니다. Nginx 같은 단일 프록시 뒤에서 운영할 때는 `1`로 설정해야 `req.ip`, 관리자 토큰 IP 검증, rate limit이 실제 클라이언트 IP 기준으로 동작합니다.

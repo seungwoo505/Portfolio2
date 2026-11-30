@@ -35,8 +35,8 @@ const cases = [
         success: 200,
         duplicate: 200,
         model: record => ({ Projects: {
-            getBySlug: async () => ({ id: 10, is_published: 1 }),
-            incrementView: async id => record(id)
+            getPublishedViewTarget: async () => ({ id: 10, view_count: 0 }),
+            incrementView: async id => { record(id); return true; }
         } })
     },
     {
@@ -46,8 +46,8 @@ const cases = [
         success: 200,
         duplicate: 200,
         model: record => ({ BlogPosts: {
-            getBySlug: async () => ({ id: 20, status: 'published' }),
-            incrementView: async id => record(id)
+            getPublishedViewTarget: async () => ({ id: 20, view_count: 0 }),
+            incrementView: async id => { record(id); return true; }
         } })
     }
 ];

@@ -1,6 +1,6 @@
 const { executeQuery, executeQuerySingle } = require('../db-utils');
 const {
-    mapExperienceCompany,
+    mapExperience,
     mapExperienceList
 } = require('./mappers');
 
@@ -23,16 +23,17 @@ const getByType = async (type) => {
 
 const getById = async (id) => {
     const result = await executeQuerySingle('SELECT * FROM experiences WHERE id = ?', [id]);
-    return mapExperienceCompany(result);
+    return mapExperience(result);
 };
 
-const getCurrent = async () => (
-    await executeQuery(`
+const getCurrent = async () => {
+    const results = await executeQuery(`
         SELECT * FROM experiences
         WHERE is_current = TRUE
         ORDER BY display_order ASC, start_date DESC
-    `)
-);
+    `);
+    return mapExperienceList(results);
+};
 
 const getWork = async () => await getByType('work');
 

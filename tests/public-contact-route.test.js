@@ -82,6 +82,62 @@ test('public contact claims duplicate key before create completes', async () => 
 });
 
 const validContact = { name: '홍길동', email: 'person@example.com', subject: '문의', message: '협업 문의입니다.' };
+
+test('관리자 문의 설정을 변경하면 공개 설정 캐시와 무관하게 접수를 차단하거나 허용한다', async () => {
+    const settings = {};
+    const created = [];
+    const router = loadPublicRoute({
+        SiteSettings: {
+            getPublicSettings: async () => ({ enable_contact_form: true }),
+            getValue: async key => settings[key] ?? null
+        },
+        ContactMessages: {
+            createWithRateLimit: async payload => { created.push(payload); return 42; }
+        }
+    });
+    const server = await startRouterServer(router, { json: true });
+
+    try {
+        const publicSettings = await fetch(`${server.baseUrl}/settings`);
+        assert.equal((await publicSettings.json()).data.enable_contact_form, true);
+
+        settings.contact_enabled = true;
+        settings.enable_contact_form = false;
+        const state = await fetch(`${server.baseUrl}/contact/status`);
+        assert.equal(state.status, 200);
+        assert.equal(state.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(await state.json(), { success: true, data: { enabled: false } });
+
+        const disabled = await fetch(`${server.baseUrl}/contact`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(validContact)
+        });
+        assert.equal(disabled.status, 403);
+        assert.equal(disabled.headers.get('cache-control'), 'no-store');
+        const disabledBody = await disabled.json();
+        assert.equal(disabledBody.success, false);
+        assert.equal(disabledBody.code, 'CONTACT_FORM_DISABLED');
+        assert.match(disabledBody.message, /비활성화/);
+        assert.equal(created.length, 0);
+
+        settings.enable_contact_form = null;
+        settings.contact_enabled = false;
+        const legacyDisabled = await postJson(server.baseUrl, '/contact', validContact);
+        assert.equal(legacyDisabled.status, 403);
+        assert.equal(created.length, 0);
+
+        settings.enable_contact_form = true;
+        const enabledState = await fetch(`${server.baseUrl}/contact/status`);
+        assert.deepEqual(await enabledState.json(), { success: true, data: { enabled: true } });
+        const enabled = await postJson(server.baseUrl, '/contact', validContact);
+        assert.equal(enabled.status, 201);
+        assert.equal(created.length, 1);
+    } finally {
+        await server.close();
+    }
+});
+
 for (const field of ['name', 'email', 'subject', 'message']) {
     for (const [label, value] of Object.entries({ object: {}, array: [validContact[field]], number: 123, boolean: true, invalidToString: { toString: null } })) {
         test(`public contact: ${field}의 ${label} 입력은 저장 전에 400으로 거절한다`, async () => {

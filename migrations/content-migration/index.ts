@@ -2,7 +2,7 @@ require('dotenv').config({ quiet: true });
 
 const logger = require('../../log');
 const { createPool } = require('./db');
-const { migrateTable, recalculateTagUsage } = require('./migrate');
+const { migrateTable, prepareTableMigration, recalculateTagUsage } = require('./migrate');
 const { tablePlans } = require('./plans');
 
 async function run() {
@@ -21,16 +21,21 @@ async function run() {
     const targetPool = createPool(targetSchema);
 
     try {
-        await targetPool.execute('SET FOREIGN_KEY_CHECKS = 0');
+        const tableMigrations = [];
         for (const plan of tablePlans) {
-            await migrateTable(sourcePool, targetPool, plan);
+            tableMigrations.push(await prepareTableMigration(sourcePool, targetPool, plan));
         }
-        await recalculateTagUsage(targetPool);
-        await targetPool.execute('SET FOREIGN_KEY_CHECKS = 1');
+
+        try {
+            await targetPool.execute('SET FOREIGN_KEY_CHECKS = 0');
+            for (const tableMigration of tableMigrations) {
+                await migrateTable(sourcePool, targetPool, tableMigration);
+            }
+            await recalculateTagUsage(targetPool);
+        } finally {
+            await targetPool.execute('SET FOREIGN_KEY_CHECKS = 1');
+        }
         logger.info('콘텐츠 이전이 완료되었습니다.', { sourceSchema, targetSchema });
-    } catch (error) {
-        await targetPool.execute('SET FOREIGN_KEY_CHECKS = 1');
-        throw error;
     } finally {
         await sourcePool.end();
         await targetPool.end();

@@ -79,7 +79,8 @@ const tablePlans = [
         columns: [
             'id', 'type', 'title', 'company_or_institution', 'location', 'description',
             'start_date', 'end_date', 'is_current', 'display_order', 'created_at', 'updated_at'
-        ]
+        ],
+        optionalColumns: ['achievements']
     },
     {
         source: 'interests',

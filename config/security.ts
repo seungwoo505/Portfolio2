@@ -7,6 +7,7 @@ const compression = require("compression");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const helmet = require("helmet");
+const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
 
 const parseTrustProxy = (value: unknown) => {
     const normalized = String(value || "").trim().toLowerCase();
@@ -70,16 +71,29 @@ const configureCoreMiddleware = (app: any): void => {
     app.use(requestIdMiddleware);
 };
 
+const parseHttpUrl = (value: string | undefined): URL | null => {
+    if (!value?.trim()) return null;
+    try {
+        const url = new URL(value.trim());
+        return ['http:', 'https:'].includes(url.protocol) ? url : null;
+    } catch {
+        return null;
+    }
+};
+
+const getDevelopmentOrigins = (url: URL | null): string[] => {
+    if (!url) return [];
+    const isDevelopment = (process.env.NODE_ENV || 'development') === 'development';
+    if (!isDevelopment || !loopbackHosts.includes(url.hostname)) return [url.origin];
+
+    const port = url.port ? `:${url.port}` : '';
+    return loopbackHosts.map(host => `${url.protocol}//${host}${port}`);
+};
+
 const configureSecurityMiddleware = (app: any): void => {
-    const allowedOrigins = [process.env.LOCALHOST, process.env.MY_HOST].flatMap((value) => {
-        if (!value?.trim()) return [];
-        try {
-            const url = new URL(value.trim());
-            return ['http:', 'https:'].includes(url.protocol) ? [url.origin] : [];
-        } catch (_error) {
-            return [];
-        }
-    });
+    const allowedOrigins = getDevelopmentOrigins(parseHttpUrl(process.env.LOCALHOST));
+    const deploymentUrl = parseHttpUrl(process.env.MY_HOST);
+    if (deploymentUrl) allowedOrigins.push(deploymentUrl.origin);
     app.use(
         cors({
             origin: allowedOrigins,

@@ -1,7 +1,8 @@
 const { executeQuery } = require('../db-utils');
+const { mapExperienceList } = require('./mappers');
 
-const getTimeline = async () => (
-    await executeQuery(`
+const getTimeline = async () => {
+    const results = await executeQuery(`
         SELECT *,
                CASE
                    WHEN is_current = TRUE THEN '현재'
@@ -13,8 +14,9 @@ const getTimeline = async () => (
         ORDER BY is_current DESC,
                  COALESCE(end_date, CURDATE()) DESC,
                  start_date DESC
-    `)
-);
+    `);
+    return mapExperienceList(results);
+};
 
 module.exports = {
     getTimeline

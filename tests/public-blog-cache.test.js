@@ -4,7 +4,7 @@ const { clearRootModules, createNoopLogger, stubRootModule } = require('./helper
 const { loadPublicRoute } = require('./helpers/public-route-loader');
 const { requestJson, startRouterServer } = require('./helpers/http-route-server');
 
-const createBlogFixture = ({ loadPost, incrementView = async () => {} }) => {
+const createBlogFixture = ({ loadPost, incrementView = async () => ({ affectedRows: 1 }) }) => {
     stubRootModule(['log.ts'], createNoopLogger());
     const CacheUtils = require('../utils/cache.ts');
     CacheUtils.flush();
@@ -13,7 +13,7 @@ const createBlogFixture = ({ loadPost, incrementView = async () => {} }) => {
         CacheUtils,
         executeQuerySingle: loadPost,
         executeQuery: async query => {
-            if (query.startsWith('UPDATE')) await incrementView();
+            if (query.startsWith('UPDATE')) return await incrementView();
             return [];
         }
     });
@@ -25,7 +25,7 @@ test('조회수를 증가시킨 뒤 공개 글 상세와 관리자 캐시에도 
     let views = 0;
     const { CacheUtils, router } = createBlogFixture({
         loadPost: async () => ({ id: 1, slug: 'post-a', is_published: 1, view_count: views }),
-        incrementView: async () => { views += 1; }
+        incrementView: async () => { views += 1; return { affectedRows: 1 }; }
     });
     try {
         CacheUtils.set('blog_post_admin:slug:post-a', { id: 1, view_count: 0 });
@@ -36,9 +36,28 @@ test('조회수를 증가시킨 뒤 공개 글 상세와 관리자 캐시에도 
 
         assert.equal(before.body.data.view_count, 0);
         assert.equal(increment.status, 200);
+        assert.deepEqual(increment.body.data, { counted: true, view_count: 1 });
         assert.equal(after.body.data.view_count, 1);
         assert.equal(CacheUtils.has('blog_post_admin:slug:post-a'), false);
         assert.equal(CacheUtils.has('blog_posts:all:20:0:false'), false);
+    } finally {
+        CacheUtils.flush();
+    }
+});
+
+test('삭제 또는 비공개 전환으로 UPDATE가 행을 변경하지 않으면 조회수를 집계한 것으로 응답하지 않는다', async () => {
+    let present = true;
+    const { CacheUtils, router } = createBlogFixture({
+        loadPost: async () => present ? { id: 1, slug: 'post-a', is_published: 1, view_count: 0 } : null,
+        incrementView: async () => {
+            present = false;
+            return { affectedRows: 0 };
+        }
+    });
+    try {
+        const result = await requestJson(router, '/posts/post-a/view', { method: 'POST' });
+        assert.equal(result.status, 200);
+        assert.deepEqual(result.body.data, { counted: false, view_count: null });
     } finally {
         CacheUtils.flush();
     }

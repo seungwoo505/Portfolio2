@@ -14,7 +14,8 @@ const allowedUpdateFields = [
     'start_date',
     'end_date',
     'is_current',
-    'display_order'
+    'display_order',
+    'achievements'
 ];
 
 const create = async (data) => {
@@ -27,7 +28,8 @@ const create = async (data) => {
         start_date,
         end_date,
         is_current,
-        display_order
+        display_order,
+        achievements
     } = data;
 
     const params = [
@@ -39,12 +41,9 @@ const create = async (data) => {
         start_date,
         end_date,
         is_current,
-        display_order
-    ].map(value => {
-        if (value === undefined) return null;
-        if (value === '') return null;
-        return value;
-    });
+        display_order,
+        JSON.stringify(achievements)
+    ].map(value => normalizeNullableValue(value) ?? null);
 
     const query = `
         INSERT INTO experiences (
@@ -56,9 +55,10 @@ const create = async (data) => {
             start_date,
             end_date,
             is_current,
-            display_order
+            display_order,
+            achievements
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
     const result = await executeQuery(query, params);
     return result.insertId;
@@ -71,7 +71,7 @@ const update = async (id, data) => {
     for (const field of allowedUpdateFields) {
         if (hasOwn(data, field) && data[field] !== undefined) {
             updateFields.push(`${field} = ?`);
-            updateValues.push(normalizeNullableValue(data[field]));
+            updateValues.push(field === 'achievements' ? JSON.stringify(data[field]) : normalizeNullableValue(data[field]));
         }
     }
 

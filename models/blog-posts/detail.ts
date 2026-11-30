@@ -82,13 +82,24 @@ module.exports = {
         return await executeQuerySingle('SELECT * FROM blog_posts WHERE uuid = ?', [uuid]);
     },
 
+    async getPublishedViewTarget(slug: string) {
+        return await executeQuerySingle(
+            'SELECT id, COALESCE(view_count, 0) AS view_count FROM blog_posts WHERE slug = ? AND is_published = TRUE',
+            [slug]
+        );
+    },
+
     /**
      * @description 블로그 글 조회수를 1 증가시킨다.
      * @param {number} id 블로그 글 ID
-     * @returns {Promise<void>}
+     * @returns {Promise<boolean>} 조회수 반영 여부
      */
     async incrementView(id) {
-        await executeQuery('UPDATE blog_posts SET view_count = view_count + 1 WHERE id = ?', [id]);
+        const result = await executeQuery(
+            'UPDATE blog_posts SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ? AND is_published = TRUE',
+            [id]
+        );
+        return result.affectedRows === 1;
     }
 };
 export {};

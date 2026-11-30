@@ -6,7 +6,7 @@ const { validateProductionEnv } = require('../utils/env-validation.ts');
 const { startRouterServer } = require('./helpers/http-route-server');
 
 const configureApp = (t, values) => {
-    for (const key of ['MY_HOST', 'LOCALHOST']) {
+    for (const key of ['NODE_ENV', 'MY_HOST', 'LOCALHOST']) {
         const previous = process.env[key];
         if (values[key] === undefined) delete process.env[key];
         else process.env[key] = values[key];
@@ -30,7 +30,7 @@ for (const configured of ['https://portfolio.test/', ' HTTPS://PORTFOLIO.TEST:44
             JWT_SECRET: 'a'.repeat(32), JWT_REFRESH_SECRET: 'b'.repeat(32), MY_HOST: configured
         });
         assert.deepEqual(validation, { ok: true, errors: [] });
-        const server = await startRouterServer(configureApp(t, { MY_HOST: configured }));
+        const server = await startRouterServer(configureApp(t, { NODE_ENV: 'production', MY_HOST: configured }));
         t.after(server.close);
         for (const origin of ['https://portfolio.test', 'https://portfolio.test.attacker.invalid', 'https://other.test']) {
             const response = await fetch(server.baseUrl + '/probe', { headers: { Origin: origin } });
@@ -51,6 +51,24 @@ test('LOCALHOST URL도 기본 포트와 경로를 제거한 Origin으로 preflig
     assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost');
     assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
 });
+
+for (const nodeEnv of ['development', 'production']) {
+    test(`${nodeEnv}에서 설정된 개발 포트의 루프백 Origin만 개발 별칭으로 허용한다`, async t => {
+        const app = configureApp(t, { NODE_ENV: nodeEnv, LOCALHOST: 'http://localhost:3000' });
+        const server = await startRouterServer(app);
+        t.after(server.close);
+        const expected = new Set(nodeEnv === 'development'
+            ? ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000']
+            : ['http://localhost:3000']);
+        for (const origin of ['http://localhost:3000', 'http://127.0.0.1:3000', 'http://[::1]:3000', 'http://127.0.0.1:3001', 'https://127.0.0.1:3000']) {
+            const response = await fetch(server.baseUrl + '/probe', {
+                method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'GET' }
+            });
+            assert.equal(response.status, 204);
+            assert.equal(response.headers.get('access-control-allow-origin'), expected.has(origin) ? origin : null, origin);
+        }
+    });
+}
 
 for (const configured of ['not-a-url', 'file:///portfolio', 'ftp://portfolio.test']) {
     test(`잘못된 CORS 설정 ${configured}로 외부 Origin이나 null을 허용하지 않는다`, async t => {

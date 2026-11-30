@@ -19,6 +19,7 @@ type RateLimitHandlerOptions = RateLimitLogOptions & {
 
 type ServerRateLimiterOptions = RateLimitHandlerOptions & {
     max: number;
+    skip?: (req: Request) => boolean;
     skipSuccessfulRequests?: boolean;
     windowMs: number;
 };
@@ -85,6 +86,7 @@ const createServerRateLimiter = ({
     logMessage,
     max,
     retryAfterSeconds,
+    skip,
     skipSuccessfulRequests = false,
     windowMs
 }: ServerRateLimiterOptions) => rateLimit({
@@ -96,6 +98,7 @@ const createServerRateLimiter = ({
     },
     standardHeaders: true,
     legacyHeaders: false,
+    skip,
     skipSuccessfulRequests,
     handler: createRateLimitHandler({
         error,
@@ -164,6 +167,7 @@ const loginLimiter = createServerRateLimiter({
 const contactLimiter = createServerRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: CONTACT_RATE_LIMIT_MAX,
+    skip: (req) => req.method !== 'POST',
     error: "문의 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",
     includeUserAgent: true,
     logMessage: "Contact rate limit exceeded",

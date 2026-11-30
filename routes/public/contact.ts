@@ -2,9 +2,12 @@ import type { Request, Response, Router } from 'express';
 
 const express = require('express');
 const ContactMessages = require('../../models/contact-messages');
+const SiteSettings = require('../../models/site-settings');
 const {
     sendConflict,
     sendCreated,
+    sendForbidden,
+    sendSuccess,
     sendTooManyRequests
 } = require('../../utils/api-response');
 const {
@@ -21,6 +24,71 @@ const {
 } = require('./common');
 
 const router: Router = express.Router();
+
+const isContactFormEnabled = async (): Promise<boolean> => {
+    const enabled = await SiteSettings.getValue('enable_contact_form')
+        ?? await SiteSettings.getValue('contact_enabled');
+    return enabled !== false;
+};
+
+/**
+ * @swagger
+ * /public/contact/status:
+ *   get:
+ *     summary: 현재 문의 접수 가능 여부 조회
+ *     tags:
+ *       - Contact
+ *     security: []
+ *     responses:
+ *       '200':
+ *         description: 현재 문의 접수 설정
+ *         headers:
+ *           Cache-Control:
+ *             schema:
+ *               type: string
+ *               example: no-store
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/Success'
+ *                 - type: object
+ *                   required: [data]
+ *                   properties:
+ *                     data:
+ *                       type: object
+ *                       required: [enabled]
+ *                       properties:
+ *                         enabled:
+ *                           type: boolean
+ *       '408':
+ *         description: 요청 처리 시간 초과
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       '429':
+ *         description: 공개 API 요청 횟수 제한 초과
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       '500':
+ *         description: 문의 접수 설정 조회 실패
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ */
+router.get('/contact/status', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+        const enabled = await isContactFormEnabled();
+        return sendSuccess(res, { enabled });
+    } catch (error) {
+        return fail(res, error, req, '문의 접수 설정을 확인하지 못했습니다.');
+    }
+});
 
 /**
  * @swagger
@@ -91,6 +159,24 @@ const router: Router = express.Router();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       '403':
+ *         description: 사이트 설정에서 문의 접수가 비활성화됨
+ *         headers:
+ *           Cache-Control:
+ *             schema:
+ *               type: string
+ *               example: no-store
+ *         content:
+ *           application/json:
+ *             schema:
+ *               allOf:
+ *                 - $ref: '#/components/schemas/ErrorResponse'
+ *                 - type: object
+ *                   required: [code]
+ *                   properties:
+ *                     code:
+ *                       type: string
+ *                       enum: [CONTACT_FORM_DISABLED]
  *       '408':
  *         description: 요청 처리 시간 초과
  *         content:
@@ -154,6 +240,13 @@ router.post('/contact', async (req: Request, res: Response) => {
         const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
         if (!emailRegex.test(email)) {
             return badRequest(res, '올바른 이메일 형식이 아닙니다.');
+        }
+
+        if (!await isContactFormEnabled()) {
+            res.setHeader('Cache-Control', 'no-store');
+            return sendForbidden(res, '현재 문의 접수가 비활성화되었습니다.', {
+                code: 'CONTACT_FORM_DISABLED'
+            });
         }
 
         const duplicateKey = getContactDuplicateKey({ email, message, req });

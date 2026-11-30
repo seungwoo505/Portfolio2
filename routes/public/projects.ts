@@ -400,8 +400,10 @@ const router: Router = express.Router();
  *       - Projects
  *     security: []
  *     description: >-
- *       본문 없이 호출합니다. IP와 User-Agent 조합별로 일정 시간 내 중복 조회를 억제하며, 중복 요청에도 같은 성공 메시지를 반환합니다. 기본 중복 억제 시간은 300초이며
- *       PUBLIC_VIEW_DEDUPE_TTL_SECONDS로 조정할 수 있습니다.
+ *       본문 없이 호출합니다. IP와 User-Agent 조합별로 일정 시간 내 중복 조회를 억제합니다.
+ *       실제로 조회수가 증가하면 data.counted가 true입니다. 중복 요청도 200을 반환하며 data.counted는 false입니다.
+ *       data.view_count는 데이터베이스에서 확인한 조회수이며, 확인할 수 없으면 null입니다.
+ *       기본 중복 억제 시간은 300초이며 PUBLIC_VIEW_DEDUPE_TTL_SECONDS로 조정할 수 있습니다.
  *     parameters:
  *       - in: path
  *         name: slug
@@ -424,11 +426,28 @@ const router: Router = express.Router();
  *                 success:
  *                   type: boolean
  *                   example: true
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     counted:
+ *                       type: boolean
+ *                       description: 조회수가 실제로 증가했는지 여부
+ *                       example: true
+ *                     view_count:
+ *                       type: integer
+ *                       minimum: 0
+ *                       nullable: true
+ *                       description: 데이터베이스에서 확인한 조회수
+ *                       example: 42
+ *                   required:
+ *                     - counted
+ *                     - view_count
  *                 message:
  *                   type: string
  *                   example: 조회수가 증가되었습니다.
  *               required:
  *                 - success
+ *                 - data
  *                 - message
  *       '400':
  *         description: 요청 값 또는 형식이 올바르지 않음
@@ -494,32 +513,30 @@ router.get('/projects', async (req: Request, res: Response) => {
 });
 
 router.post('/projects/:slug/view', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
     try {
         const { slug } = req.params;
         if (!isValidSlug(slug)) {
             return badRequest(res, '유효한 slug가 필요합니다.');
         }
 
-        const project = await Projects.getBySlug(slug);
-        if (!project || !project.is_published) {
-            return notFound(res, '프로젝트를 찾을 수 없습니다.');
-        }
-
-        await incrementViewOnce({
+        const result = await incrementViewOnce({
             resourceType: 'project',
             slug,
             req,
-            increment: () => Projects.incrementView(project.id),
+            loadTarget: () => Projects.getPublishedViewTarget(slug),
+            increment: (id: number) => Projects.incrementView(id),
             invalidate: () => {
                 CacheUtils.del(cacheKey('project', 'slug', slug));
                 CacheUtils.delPattern('projects:public:');
             }
         });
+        if (!result) return notFound(res, '프로젝트를 찾을 수 없습니다.');
 
-        res.setHeader('Cache-Control', 'no-store');
         return res.json({
             success: true,
-            message: '조회수가 증가되었습니다.'
+            data: result,
+            message: result.counted ? '조회수가 증가되었습니다.' : '조회수가 변경되지 않았습니다.'
         });
     } catch (error) {
         return fail(res, error, req, '프로젝트 조회수 증가에 실패했습니다.');

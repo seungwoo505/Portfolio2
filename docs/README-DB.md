@@ -282,4 +282,8 @@ export const api = {
 3. `migrations/` 폴더에 타임스탬프 기반 파일 추가
 4. `npm run migrate` 실행
 
+경력 성과를 저장하는 서버를 배포하기 전에 `npm run migrate`로 `006_experience_achievements.ts`를 적용해야 합니다. 이 마이그레이션은 `experiences.achievements`에 `NULL`을 허용하는 JSON 컬럼을 추가합니다. 기존 경력의 성과는 관리자 조회에서 빈 배열로 표시됩니다.
+
+`npm run migrate:content`는 원본에 성과 컬럼이 있으면 성과도 복사합니다. 이 경우 대상 DB에 006 마이그레이션을 먼저 적용해야 하며, 대상에 컬럼이 없으면 데이터 복사 전에 중단합니다. 원본에 성과 컬럼이 없으면 대상 DB에 저장된 기존 성과가 유지됩니다.
+
 이 구조를 통해 확장 가능하고 유지보수가 쉬운 포트폴리오 서버를 구축할 수 있습니다!
