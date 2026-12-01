@@ -1,4 +1,4 @@
-import type { GeminiServiceContext } from "../types";
+import type { ContentAiServiceContext } from "../types";
 
 const importantKeywords: string[] = [
     '개발', '구현', '사용', '적용', '설계', '최적화', '향상',
@@ -37,7 +37,7 @@ const prioritizeSentences = (sentences: string[]): string[] => (
         .map(item => item.text)
 );
 
-function summarizeMultipleSentences(this: GeminiServiceContext, sentences: string[], maxLength: number): string {
+function summarizeMultipleSentences(this: ContentAiServiceContext, sentences: string[], maxLength: number): string {
     const prioritized = this.prioritizeSentences(sentences);
     let summary = '';
 

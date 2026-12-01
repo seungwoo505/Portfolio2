@@ -66,11 +66,11 @@ module.exports = {
                     techTerms = [...new Set([...techTerms, ...dbTechTerms])];
                     verboseDebug('DB에서 추가된 기술 명칭:', dbTechTerms.length, '개');
                 }
-            } catch (error) {
-                verboseDebug('DB에서 기술 명칭 가져오기 실패, 기본 기술 명칭만 사용:', error);
+            } catch {
+                verboseDebug('DB에서 기술 명칭을 가져오지 못해 알려진 기술 명칭을 사용합니다.');
             }
-        } catch (error) {
-            verboseDebug('기본 기술 명칭 사용 (태그 시스템 연동 실패):', error);
+        } catch {
+            verboseDebug('태그 시스템과 연결할 수 없어 기본 기술 명칭을 사용합니다.');
         }
 
         const protectedTerms: ProtectedTerms = {};
@@ -115,6 +115,9 @@ module.exports = {
             .replace(/\s{2,}/g, ' ')
             .trim();
 
-        return { cleanText: cleaned, protectedTerms };
+        const visibleTerms = Object.fromEntries(
+            Object.entries(protectedTerms).filter(([placeholder]) => cleaned.includes(placeholder))
+        );
+        return { cleanText: cleaned, protectedTerms: visibleTerms };
     }
 };

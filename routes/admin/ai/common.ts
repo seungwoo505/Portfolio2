@@ -2,8 +2,8 @@ const { authenticateToken, requirePermission } = require('../../../middleware/au
 const { getPlainBody } = require('../../../utils/request-body');
 const { preprocessContent } = require('./content');
 const { logAiError, sendAiError } = require('./errors');
-const { geminiService, verboseDebug } = require('./service');
-const { withTimeout } = require('./timeout');
+const { contentAiService } = require('./service');
+const { canRespond, withTimeout } = require('./timeout');
 const {
     normalizeIncludeKeywords,
     normalizeMaxKeywords,
@@ -13,7 +13,8 @@ const {
 
 module.exports = {
     authenticateToken,
-    geminiService,
+    canRespond,
+    contentAiService,
     getPlainBody,
     logAiError,
     normalizeIncludeKeywords,
@@ -23,6 +24,5 @@ module.exports = {
     requirePermission,
     sendAiError,
     validateContent,
-    verboseDebug,
     withTimeout
 };

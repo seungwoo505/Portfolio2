@@ -1,5 +1,3 @@
-import type { GenerativeModel, GoogleGenerativeAI as GoogleGenerativeAIClient } from "@google/generative-ai";
-
 type TechTagObject = {
     name?: string;
 };
@@ -18,15 +16,16 @@ export type SummaryKeywordsResult = {
     keywordsString: string;
 };
 
-export type GeminiServiceContext = {
-    apiKey?: string | null;
-    genAI?: GoogleGenerativeAIClient;
-    model?: GenerativeModel | null;
+export type OpenAIConfig = { apiKey: string; model: string };
+
+export type ContentAiServiceContext = {
+    provider?: OpenAIConfig;
     cleanMarkdown(content: string): string;
     cleanMarkdownWithProtection(content: string, techTags?: TechTag[]): Promise<CleanMarkdownResult>;
     fallbackSummary(content: string, maxLength?: number): string;
-    generateSummary(content: string, maxLength?: number, techTags?: TechTag[]): Promise<string>;
-    extractKeywords(content: string, maxKeywords?: number, techTags?: TechTag[]): Promise<string[]>;
+    generateSummary(content: string, maxLength?: number, techTags?: TechTag[], signal?: AbortSignal): Promise<string>;
+    extractKeywords(content: string, maxKeywords?: number, techTags?: TechTag[], signal?: AbortSignal): Promise<string[]>;
+    generateSummaryAndKeywords(content: string, techTags?: TechTag[], signal?: AbortSignal): Promise<SummaryKeywordsResult>;
     fallbackKeywords(content: string, maxKeywords: number): string[];
     parseAndCleanKeywords(keywordsText: string, maxKeywords: number): string[];
     cleanSingleKeyword(keyword: string): string;

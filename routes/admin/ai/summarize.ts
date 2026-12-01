@@ -1,10 +1,11 @@
 import type { Request, Response, Router } from 'express';
-import type { SummaryKeywordsResult } from '../../../services/gemini-ai/types';
+import type { SummaryKeywordsResult } from '../../../services/content-ai/types';
 
 const express = require('express');
 const {
     authenticateToken,
-    geminiService,
+    canRespond,
+    contentAiService,
     getPlainBody,
     logAiError,
     normalizeIncludeKeywords,
@@ -13,7 +14,6 @@ const {
     requirePermission,
     sendAiError,
     validateContent,
-    verboseDebug,
     withTimeout
 } = require('./common');
 
@@ -160,16 +160,13 @@ router.post('/ai/summarize',
             const includeKeywords = normalizeIncludeKeywords(body.includeKeywords);
             const validatedContent = validateContent(content, '요약할 내용이 없습니다.');
             const normalizedTechTags = normalizeTechTags(techTags);
-            const preprocessedContent = preprocessContent(validatedContent, '백엔드 전처리');
-
-            verboseDebug('원본 콘텐츠:', content);
-            verboseDebug('전처리된 콘텐츠:', preprocessedContent);
+            const preprocessedContent = preprocessContent(validatedContent);
 
             if (includeKeywords) {
-                const result = await withTimeout(
-                    geminiService.generateSummaryAndKeywords(preprocessedContent, normalizedTechTags),
-                    'AI 요약/키워드 생성'
+                const result = await withTimeout(req, res, (signal: AbortSignal) =>
+                    contentAiService.generateSummaryAndKeywords(preprocessedContent, normalizedTechTags, signal)
                 ) as SummaryKeywordsResult;
+                if (!canRespond(req, res)) return;
 
                 return res.json({
                     success: true,
@@ -180,36 +177,27 @@ router.post('/ai/summarize',
                         originalLength: validatedContent.length,
                         summaryLength: result.summary.length
                     },
-                    message: 'Gemini AI로 요약과 키워드가 생성되었습니다.'
+                    message: '요약과 키워드가 생성되었습니다.'
                 });
             }
 
-            verboseDebug('AI 요약 생성 시작 - content 길이:', validatedContent.length);
-            verboseDebug('techTags:', normalizedTechTags);
-            verboseDebug('geminiService.generateSummary 호출 시작');
-            verboseDebug('generateSummary 메서드 타입:', typeof geminiService.generateSummary);
-            verboseDebug('generateSummary 메서드 내용:', geminiService.generateSummary.toString().substring(0, 100) + '...');
-
-            const summary = await withTimeout(
-                geminiService.generateSummary(preprocessedContent, 160, normalizedTechTags),
-                'AI 요약 생성'
+            const summary = await withTimeout(req, res, (signal: AbortSignal) =>
+                contentAiService.generateSummary(preprocessedContent, 160, normalizedTechTags, signal)
             ) as string;
-            verboseDebug('generateSummary 호출 성공');
-
-            verboseDebug('AI 요약 생성 완료 - summary 길이:', summary.length);
-            verboseDebug('summary 내용:', summary.substring(0, 100) + '...');
+            if (!canRespond(req, res)) return;
 
             res.json({
                 success: true,
                 data: {
-                    summary: summary,
+                    summary,
                     originalLength: validatedContent.length,
                     summaryLength: summary.length
                 },
-                message: 'Gemini AI로 요약이 생성되었습니다.'
+                message: '요약이 생성되었습니다.'
             });
         } catch (error) {
-            logAiError(error, req, 'Gemini AI 요약 생성 실패');
+            if (!canRespond(req, res)) return;
+            logAiError(error, req, 'AI 요약 생성 실패');
             sendAiError(res, error, 'AI 요약 생성에 실패했습니다.');
         }
     }

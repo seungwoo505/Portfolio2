@@ -3,7 +3,8 @@ import type { Request, Response, Router } from 'express';
 const express = require('express');
 const {
     authenticateToken,
-    geminiService,
+    canRespond,
+    contentAiService,
     getPlainBody,
     logAiError,
     normalizeMaxKeywords,
@@ -136,12 +137,12 @@ router.post('/ai/keywords',
             const validatedContent = validateContent(content, '키워드를 추출할 내용이 없습니다.');
             const normalizedMaxKeywords = normalizeMaxKeywords(maxKeywords);
             const normalizedTechTags = normalizeTechTags(techTags);
-            const preprocessedContent = preprocessContent(validatedContent, '키워드 추출 전처리');
+            const preprocessedContent = preprocessContent(validatedContent);
 
-            const keywords = await withTimeout(
-                geminiService.extractKeywords(preprocessedContent, normalizedMaxKeywords, normalizedTechTags),
-                'AI 키워드 추출'
+            const keywords = await withTimeout(req, res, (signal: AbortSignal) =>
+                contentAiService.extractKeywords(preprocessedContent, normalizedMaxKeywords, normalizedTechTags, signal)
             ) as string[];
+            if (!canRespond(req, res)) return;
 
             res.json({
                 success: true,
@@ -151,11 +152,12 @@ router.post('/ai/keywords',
                     originalLength: validatedContent.length,
                     keywordCount: keywords.length
                 },
-                message: 'Gemini AI로 키워드가 추출되었습니다.'
+                message: '키워드가 추출되었습니다.'
             });
 
         } catch (error) {
-            logAiError(error, req, 'Gemini AI 키워드 추출 실패');
+            if (!canRespond(req, res)) return;
+            logAiError(error, req, 'AI 키워드 추출 실패');
             sendAiError(res, error, 'AI 키워드 추출에 실패했습니다.');
         }
     }

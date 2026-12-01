@@ -4,7 +4,7 @@ const { stubRootModule, createNoopLogger } = require('./helpers/module-loader');
 const { requestJson } = require('./helpers/http-route-server');
 
 const logger = createNoopLogger();
-stubRootModule(['services', 'gemini-ai', 'common.ts'], { logger, verboseDebug: () => {} });
+stubRootModule(['services', 'content-ai', 'common.ts'], { logger, verboseDebug: () => {} });
 stubRootModule(['routes', 'admin', 'common.ts'], { logger, verboseDebug: () => {}, buildErrorLog: error => ({ error: error.message }) });
 stubRootModule(['db.ts'], { execute: async () => [[]] });
 stubRootModule(['middleware', 'auth.ts'], {
@@ -12,16 +12,25 @@ stubRootModule(['middleware', 'auth.ts'], {
     requirePermission: () => (_req, _res, next) => next()
 });
 const service = {
-    ...require('../services/gemini-ai/markdown.ts'), ...require('../services/gemini-ai/summary.ts'),
-    ...require('../services/gemini-ai/fallback-summary.ts'), ...require('../services/gemini-ai/keywords.ts')
+    ...require('../services/content-ai/markdown.ts'), ...require('../services/content-ai/summary.ts'),
+    ...require('../services/content-ai/fallback-summary.ts'), ...require('../services/content-ai/keywords.ts')
 };
-stubRootModule(['services', 'gemini-ai.ts'], service);
+stubRootModule(['services', 'content-ai.ts'], service);
 const router = require('../routes/admin/ai.ts');
+const requestFetch = globalThis.fetch;
+
+const configureProvider = (t, fail) => {
+    service.provider = fail ? { apiKey: 'fixture-key', model: 'gpt-6-luna' } : undefined;
+    if (fail) t.mock.method(globalThis, 'fetch', async (url, options) => {
+        if (String(url) === 'https://api.openai.com/v1/responses') throw new Error('provider unavailable');
+        return requestFetch(url, options);
+    });
+};
 
 for (const failedAi of [false, true]) {
     for (const term of ['Next.js', 'Node.js', '.NET']) {
-        test(`AI ${failedAi ? '실패' : '미설정'} 요약은 ${term} 기술명을 문장 부호로 분리하지 않는다`, async () => {
-            service.model = failedAi ? { generateContent: async () => { throw new Error('provider unavailable'); } } : undefined;
+        test(`AI ${failedAi ? '실패' : '미설정'} 요약은 ${term} 기술명을 문장 부호로 분리하지 않는다`, async t => {
+            configureProvider(t, failedAi);
             const result = await requestJson(router, '/ai/summarize', {
                 method: 'POST', body: {
                     content: `${term}를 사용하여 서버 기능과 정적 페이지 생성 기능을 구현하고 배포 과정을 자동화했습니다.`,
@@ -37,8 +46,8 @@ for (const failedAi of [false, true]) {
 
 for (const failedAi of [false, true]) {
     for (const term of ['Next.js', 'Node.js', '.NET']) {
-        test(`AI ${failedAi ? '실패' : '미설정'} 시 200자 넘는 단일 문장의 ${term}도 대체 요약에서 보존한다`, async () => {
-            service.model = failedAi ? { generateContent: async () => { throw new Error('provider unavailable'); } } : undefined;
+        test(`AI ${failedAi ? '실패' : '미설정'} 시 200자 넘는 단일 문장의 ${term}도 대체 요약에서 보존한다`, async t => {
+            configureProvider(t, failedAi);
             const content = `${term}를 사용하여 ${'서버개발'.repeat(85)} 기능을 구현했습니다.`;
             assert.ok(content.length > 200);
             const result = await requestJson(router, '/ai/summarize', {

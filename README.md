@@ -101,7 +101,7 @@
 
 ### **AI 통합 (선택사항)**
 
-- **Google Gemini AI** - AI 기반 콘텐츠 생성
+- **OpenAI Responses API** - 관리자 편집기의 본문 요약 및 키워드 생성
 
 ## 프로젝트 구조
 
@@ -156,8 +156,8 @@ portfolio-server/
 │   ├──  setup-database.js        # DB 초기 설정 스크립트
 │   └──  run-ip-useragent-migration.js
 │
-├──  services/                    # 외부 서비스
-│   └──  gemini-ai.ts             # Google Gemini AI 서비스
+├──  services/                    # OpenAI 연동 및 로컬 요약·키워드 처리
+│   └──  content-ai.ts            # 요약 및 키워드 생성 서비스 엔트리
 │
 ├──  uploads/                     # 업로드된 파일
 │   └──  images/                  # 이미지 파일들
@@ -252,7 +252,7 @@ TRUST_PROXY=1
 
 `TRUST_PROXY`는 리버스 프록시 없이 직접 실행하면 `0`으로 둡니다. Nginx 같은 단일 프록시 뒤에서 운영할 때는 `1`로 설정해야 `req.ip`, 관리자 토큰 IP 검증, rate limit이 실제 클라이언트 IP 기준으로 동작합니다.
 
-`REQUEST_TIMEOUT`은 일반 API 요청 제한이고, `/admin/ai/*` 경로는 `AI_REQUEST_TIMEOUT`을 사용합니다. 라우트 내부 AI 호출은 `AI_ROUTE_TIMEOUT` 안에 끝나지 않으면 504로 응답합니다.
+`REQUEST_TIMEOUT`은 일반 API 요청의 미들웨어 제한입니다. `/admin/ai/*`에는 `AI_REQUEST_TIMEOUT`을 적용합니다. AI 처리에 적용되는 `AI_ROUTE_TIMEOUT`이 먼저 만료되면 HTTP `504`로 응답하며, 전체 요청의 미들웨어 제한이 먼저 만료되면 HTTP `408`로 응답합니다.
 
 운영 환경에서는 `ENABLE_VERBOSE_LOGS=false`를 유지하면 상세 디버그 로그가 출력되지 않습니다. `SLOW_REQUEST_MS`는 지정한 밀리초보다 오래 걸린 요청만 느린 요청 로그로 남깁니다.
 
@@ -276,8 +276,9 @@ PUBLIC_RATE_LIMIT_MAX=600
 AI_RATE_LIMIT_MAX=10
 MONITORING_RATE_LIMIT_MAX=60
 
-# AI 서비스 (선택사항)
-GEMINI_API_KEY=your_gemini_api_key_here
+# OpenAI 연동 (선택 사항)
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-6.2-sol
 AI_REQUEST_TIMEOUT=15000
 AI_ROUTE_TIMEOUT=14500
 AI_CONTENT_MAX_LENGTH=20000
@@ -298,6 +299,10 @@ CONTACT_DUPLICATE_TTL_SECONDS=300
 `PUBLIC_VIEW_DEDUPE_TTL_SECONDS`는 같은 IP/User-Agent가 같은 글이나 프로젝트 조회수를 다시 증가시킬 수 있는 최소 간격입니다.
 `PUBLIC_RATE_LIMIT_MAX`는 `/public/*` 공개 API의 1분당 IP별 최대 요청 수입니다. `AI_RATE_LIMIT_MAX`는 `/admin/ai/*`, `MONITORING_RATE_LIMIT_MAX`는 `/monitoring/*`의 1분당 IP별 최대 요청 수입니다.
 `CONTACT_DUPLICATE_TTL_SECONDS`는 같은 IP/User-Agent가 같은 이메일/메시지 문의를 다시 제출할 수 있는 최소 간격입니다.
+
+OpenAI를 사용하려면 API 크레딧이 있는 OpenAI API 조직의 프로젝트 키를 백엔드 환경 변수 `OPENAI_API_KEY`에 설정합니다. `OPENAI_MODEL`을 생략하면 `gpt-6.2-sol`을 사용합니다. 키는 서버의 비밀 설정에 보관하고 프런트엔드 환경 변수나 저장소에 넣지 마세요. [OpenAI API 빠른 시작](https://developers.openai.com/api/docs/quickstart) · [GPT-6.2 Sol 모델](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [API 크레딧 안내](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)
+
+서버는 Responses API를 `store: false`로 호출합니다. 요약과 키워드를 함께 요청하면 한 번의 API 호출로 처리합니다. 키가 없거나 OpenAI 요청에 실패하면 서버에서 로컬 방식으로 생성합니다.
 
 ## API 문서
 

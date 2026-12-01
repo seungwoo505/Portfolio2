@@ -158,6 +158,12 @@ PUT /admin/blog/posts/slug/:slug/featured
 DELETE /admin/blog/posts/slug/:slug
 ```
 
+###  **편집기 요약 및 키워드 생성**
+
+블로그와 프로젝트 편집기에서 작성한 본문으로 요약이나 검색용 키워드를 생성할 수 있습니다. `POST /admin/ai/summarize` 요청에 `includeKeywords`를 `true`로 지정하면 요약과 키워드를 함께 반환합니다. OpenAI 연동 시 이 작업은 Responses API 호출 한 번으로 처리합니다. 키워드만 필요하면 `POST /admin/ai/keywords`를 사용합니다.
+
+서버에 OpenAI 키가 없거나 OpenAI 요청에 실패하면 서버의 로컬 처리 결과를 반환합니다. AI 처리 제한인 `AI_ROUTE_TIMEOUT`이 먼저 만료되면 HTTP `504`로 응답합니다. 전체 요청의 미들웨어 제한인 `AI_REQUEST_TIMEOUT`이 먼저 만료되면 HTTP `408`로 응답합니다. [OpenAI 배포 설정](./DEPLOYMENT_GUIDE.md#openai-연동)
+
 ###  **프로필 및 소셜 링크 관리**
 
 ```bash

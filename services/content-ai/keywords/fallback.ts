@@ -1,6 +1,6 @@
-import type { GeminiServiceContext } from "../types";
+import type { ContentAiServiceContext } from "../types";
 
-const fallbackKeywords = function (this: GeminiServiceContext, content: string, maxKeywords: number): string[] {
+const fallbackKeywords = function (this: ContentAiServiceContext, content: string, maxKeywords: number): string[] {
     const cleanText = this.cleanMarkdown(content);
     const techKeywords = this.extractTechKeywords(cleanText, {});
     const words = this.extractStableWords(cleanText, []);

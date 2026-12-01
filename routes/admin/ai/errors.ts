@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 
-const { logger, buildErrorLog } = require('../common');
+const { logger } = require('../common');
 
 class AiValidationError extends Error {
     statusCode: number;
@@ -46,7 +46,7 @@ const logAiError = (error: unknown, req: Request, message: string): void => {
         return;
     }
 
-    const payload = buildErrorLog(error, req);
+    const payload = { requestId: req.requestId, method: req.method, path: req.path };
     if (isAiRouteTimeoutError(error)) {
         logger.warn(message, payload);
         return;

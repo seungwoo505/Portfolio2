@@ -35,6 +35,10 @@ REQUEST_TIMEOUT=3000
 AI_REQUEST_TIMEOUT=15000
 AI_ROUTE_TIMEOUT=14500
 
+# OpenAI 연동 (선택 사항)
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-6.2-sol
+
 # CORS 허용 도메인
 LOCALHOST=http://localhost:3000
 MY_HOST=https://yourdomain.com
@@ -43,6 +47,14 @@ MY_HOST=https://yourdomain.com
 위 값은 형식을 보여주는 예시입니다. 운영 환경에서는 `your-*`, `change_me`, `example.com` 같은 placeholder 값을 그대로 사용할 수 없으며, 서버가 시작 단계에서 이를 차단합니다.
 
 Nginx 리버스 프록시 뒤에서 운영할 때는 `TRUST_PROXY=1`을 설정하세요. 이 값이 없으면 관리자 토큰 IP 검증과 rate limit이 실제 클라이언트가 아니라 프록시 IP를 기준으로 동작할 수 있습니다.
+
+#### **OpenAI 연동**
+
+API 크레딧이 있는 OpenAI API 조직의 프로젝트 키를 발급해 백엔드 프로세스의 `OPENAI_API_KEY`로 주입합니다. 키는 배포 환경의 비밀 설정이나 서버에서만 읽을 수 있는 `.env`에 보관합니다. 키를 프런트엔드 설정, 버전 관리, 컨테이너 이미지에 포함하지 마세요. `OPENAI_MODEL`을 생략하면 `gpt-6.2-sol`이 사용됩니다. [OpenAI API 빠른 시작](https://developers.openai.com/api/docs/quickstart) · [GPT-6.2 Sol 모델](https://developers.openai.com/api/docs/models/gpt-6.2-sol) · [API 크레딧 안내](https://developers.openai.com/api/docs/guides/chatgpt-api-credits)
+
+백엔드는 Responses API를 `store: false`로 호출하며 요약과 키워드를 함께 요청하면 한 번의 호출로 처리합니다. 키를 비워 두거나 OpenAI 요청에 실패하면 로컬 방식으로 생성합니다.
+
+`AI_ROUTE_TIMEOUT`은 AI 처리 제한이며 기본값은 14,500밀리초입니다. 이 제한이 먼저 만료되면 HTTP `504`로 응답합니다. `AI_REQUEST_TIMEOUT`은 `/admin/ai/*`의 전체 요청에 적용되는 미들웨어 제한이며 기본값은 15,000밀리초입니다. 미들웨어 제한이 먼저 만료되면 HTTP `408`로 응답합니다.
 
 ###  **3. 보안 설정**
 

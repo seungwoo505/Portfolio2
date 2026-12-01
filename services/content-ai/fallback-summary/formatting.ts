@@ -1,4 +1,4 @@
-import type { GeminiServiceContext } from "../types";
+import type { ContentAiServiceContext } from "../types";
 
 const handleShortContent = (text: string, maxLength: number): string => {
     let summary = text.trim();
@@ -54,7 +54,7 @@ const createKeywordBasedSummary = (text: string, maxLength = 160): string => {
     return summary.substring(0, maxLength);
 };
 
-function handleNoSentences(this: GeminiServiceContext, text: string, maxLength: number): string {
+function handleNoSentences(this: ContentAiServiceContext, text: string, maxLength: number): string {
     const phrases = this.extractPhrases(text, []);
     if (phrases.length > 0) {
         return this.createKeywordBasedSummary(text, maxLength);

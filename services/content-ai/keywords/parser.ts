@@ -1,6 +1,6 @@
-import type { GeminiServiceContext } from "../types";
+import type { ContentAiServiceContext } from "../types";
 
-const parseAndCleanKeywords = function (this: GeminiServiceContext, keywordsText: string, maxKeywords: number): string[] {
+const parseAndCleanKeywords = function (this: ContentAiServiceContext, keywordsText: string, maxKeywords: number): string[] {
     const delimiters = /[,\n\r•|]/;
     const keywords = keywordsText.split(delimiters)
         .map(k => k.trim())
