@@ -1,4 +1,4 @@
-const { executeQuery } = require('../db-utils');
+const { executeConnectionQuery, executeQuery, executeTransaction } = require('../db-utils');
 const { getById } = require('./queries');
 const crypto = require('crypto');
 
@@ -18,9 +18,18 @@ const quotaError = () => Object.assign(new Error('문의 요청 한도를 초과
     code: 'CONTACT_RATE_LIMIT_EXCEEDED'
 });
 
-const createWithRateLimit = async (data, { max, windowHours }) => {
+const duplicateError = () => Object.assign(new Error('같은 문의가 이미 접수되었습니다.'), {
+    code: 'CONTACT_DUPLICATE'
+});
+
+const createWithRateLimit = async (data, {
+    max, windowHours, duplicateTtlSeconds, isRequestActive = () => true, beginCommit = isRequestActive
+}) => {
     if (!Number.isInteger(max) || max < 1 || !Number.isFinite(windowHours) || windowHours <= 0) {
         throw new Error('문의 요청 한도 설정이 유효하지 않습니다.');
+    }
+    if (!Number.isInteger(duplicateTtlSeconds) || duplicateTtlSeconds < 1) {
+        throw new Error('문의 중복 접수 유효 시간이 유효하지 않습니다.');
     }
     const db = require('../../db');
     // DB 서버의 잠금이므로 PM2 등 서로 다른 프로세스에서도 같은 IP를 직렬화한다.
@@ -29,29 +38,70 @@ const createWithRateLimit = async (data, { max, windowHours }) => {
         .digest('hex').slice(0, 56);
     const connection = await db.getConnection();
     let acquired = false;
-    let reusable = false;
+    let reusable = true;
+    let transactionStarted = false;
+    const assertRequestActive = (active = isRequestActive()) => {
+        if (!active) throw new Error('요청이 종료되어 문의 저장을 취소했습니다.');
+    };
     try {
+        assertRequestActive();
+        reusable = false;
         const [locks] = await connection.execute('SELECT GET_LOCK(?, 1) AS acquired', [lockKey]);
         reusable = true;
         const lockResult = locks[0]?.acquired == null ? null : Number(locks[0].acquired);
         acquired = lockResult === 1;
+        assertRequestActive();
         if (!acquired) {
             if (lockResult === 0) throw quotaError();
             throw new Error('문의 요청 잠금을 획득하지 못했습니다.');
         }
+        reusable = false;
+        await connection.beginTransaction();
+        reusable = true;
+        transactionStarted = true;
+        assertRequestActive();
+
+        // The normalized message and request fingerprint use byte-exact matching.
+        const [duplicates] = await connection.execute(`
+            SELECT id FROM contact_messages
+            WHERE BINARY ip_address <=> BINARY ?
+              AND BINARY email = BINARY ?
+              AND BINARY message = BINARY ?
+              AND BINARY COALESCE(user_agent, '') = BINARY ?
+              AND created_at > DATE_SUB(NOW(), INTERVAL ? SECOND)
+            LIMIT 1
+        `, [data.ip_address ?? null, data.email, data.message, data.user_agent || '', duplicateTtlSeconds]);
+        assertRequestActive();
+        if (duplicates.length > 0) throw duplicateError();
+
         const [rows] = await connection.execute(`
             SELECT COUNT(*) AS total FROM contact_messages
             WHERE ip_address = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? HOUR)
         `, [data.ip_address ?? null, windowHours]);
+        assertRequestActive();
         if (Number(rows[0]?.total || 0) >= max) throw quotaError();
 
-        // 이 커넥션의 자동 커밋이 끝날 때까지 잠금을 유지한다.
-        return await insertMessage(data, async (query, params) => {
+        const id = await insertMessage(data, async (query, params) => {
             const [result] = await connection.execute(query, params);
             return result;
         });
+        assertRequestActive(beginCommit());
+        reusable = false;
+        await connection.commit();
+        transactionStarted = false;
+        reusable = true;
+        return id;
+    } catch (error) {
+        if (transactionStarted) {
+            try {
+                await connection.rollback();
+            } catch {
+                reusable = false;
+            }
+        }
+        throw error;
     } finally {
-        if (acquired) {
+        if (acquired && reusable) {
             try {
                 const [result] = await connection.execute('SELECT RELEASE_LOCK(?) AS released', [lockKey]);
                 reusable = Number(result[0]?.released) === 1;
@@ -65,10 +115,15 @@ const createWithRateLimit = async (data, { max, windowHours }) => {
     }
 };
 
-const markAsRead = async (id) => {
-    await executeQuery('UPDATE contact_messages SET is_read = TRUE, read_at = NOW() WHERE id = ?', [id]);
-    return await getById(id);
-};
+const markAsRead = async (id) => executeTransaction(async (connection) => {
+    const result = await executeConnectionQuery(connection,
+        'UPDATE contact_messages SET is_read = TRUE, read_at = NOW() WHERE id = ?', [id]);
+    const message = await getById(id, connection);
+    if (!message && result.affectedRows > 0) {
+        throw new Error('읽음 처리한 메시지를 찾을 수 없습니다.');
+    }
+    return message;
+});
 
 const markAsReplied = async (id) => {
     await executeQuery('UPDATE contact_messages SET is_replied = TRUE WHERE id = ?', [id]);

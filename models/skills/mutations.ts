@@ -1,13 +1,15 @@
 const { executeQuery } = require('./common');
 const { assertFeaturedDisplayOrderAvailable, assertSkillCategoryExists, withSkillWriteLock } = require('./write-lock');
+const { requireCreatedRecord } = require('../db-utils/created-record');
 
 module.exports = {
     /**
      * @description 스킬 모델에 기술을 생성한다.
      * @param {*} data 입력값
-     * @returns {Promise<any>} 처리 결과
+     * @param {{returnRecord?: boolean}} [options] 생성 결과에 상세 정보를 포함할지 여부
+     * @returns {Promise<any>} 생성 ID 또는 상세 정보
      */
-    async createSkill(data) {
+    async createSkill(data, { returnRecord = false } = {}) {
         const {
             category_id,
             name,
@@ -39,8 +41,10 @@ module.exports = {
                 is_featured: is_featured ?? false
             });
             const [result] = await connection.execute(query, values);
-            return result.insertId;
-        });
+            return returnRecord
+                ? requireCreatedRecord(await this.getSkillById(result.insertId, connection))
+                : result.insertId;
+        }, { transactional: returnRecord });
     },
 
     /**

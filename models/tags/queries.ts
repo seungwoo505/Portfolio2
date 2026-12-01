@@ -33,8 +33,8 @@ const getTopSkills = async (limit = 10, type = 'general') => {
     return await executeQuery(query, [type, limit]);
 };
 
-const getById = async (id) => (
-    await executeQuerySingle('SELECT * FROM tags WHERE id = ?', [id])
+const getById = async (id, querySingle = executeQuerySingle) => (
+    await querySingle('SELECT * FROM tags WHERE id = ?', [id])
 );
 
 const getBySlug = async (slug) => (

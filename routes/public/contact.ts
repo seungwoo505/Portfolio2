@@ -3,6 +3,7 @@ import type { Request, Response, Router } from 'express';
 const express = require('express');
 const ContactMessages = require('../../models/contact-messages');
 const SiteSettings = require('../../models/site-settings');
+const { beginRequestWrite } = require('../../middleware/request-timeout');
 const {
     sendConflict,
     sendCreated,
@@ -214,6 +215,7 @@ router.get('/contact/status', async (req: Request, res: Response) => {
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post('/contact', async (req: Request, res: Response) => {
+    const isRequestActive = () => !req.aborted && !res.headersSent && !res.writableEnded && !res.destroyed;
     try {
         for (const field of Object.keys(CONTACT_FIELD_LABELS) as Array<keyof typeof CONTACT_FIELD_LABELS>) {
             const value = req.body?.[field];
@@ -242,7 +244,9 @@ router.post('/contact', async (req: Request, res: Response) => {
             return badRequest(res, '올바른 이메일 형식이 아닙니다.');
         }
 
-        if (!await isContactFormEnabled()) {
+        const enabled = await isContactFormEnabled();
+        if (!isRequestActive()) return;
+        if (!enabled) {
             res.setHeader('Cache-Control', 'no-store');
             return sendForbidden(res, '현재 문의 접수가 비활성화되었습니다.', {
                 code: 'CONTACT_FORM_DISABLED'
@@ -264,9 +268,20 @@ router.post('/contact', async (req: Request, res: Response) => {
                 message,
                 ip_address: req.ip,
                 user_agent: req.headers['user-agent']
-            }, { max: CONTACT_RECENT_IP_MAX, windowHours: CONTACT_RECENT_WINDOW_HOURS });
+            }, {
+                max: CONTACT_RECENT_IP_MAX,
+                windowHours: CONTACT_RECENT_WINDOW_HOURS,
+                duplicateTtlSeconds: CONTACT_DUPLICATE_TTL_SECONDS,
+                isRequestActive,
+                beginCommit: () => beginRequestWrite(req, res)
+            });
         } catch (error) {
             CacheUtils.release(duplicateKey);
+            if (!isRequestActive()) return;
+            if (error.code === 'CONTACT_DUPLICATE') {
+                res.setHeader('Cache-Control', 'no-store');
+                return sendConflict(res, '같은 문의가 이미 접수되었습니다.');
+            }
             if (error.code === 'CONTACT_RATE_LIMIT_EXCEEDED') {
                 res.setHeader('Cache-Control', 'no-store');
                 return sendTooManyRequests(res, '문의 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.');
@@ -274,11 +289,13 @@ router.post('/contact', async (req: Request, res: Response) => {
             throw error;
         }
 
+        if (!isRequestActive()) return;
         res.setHeader('Cache-Control', 'no-store');
         return sendCreated(res, { id }, {
             message: '메시지가 성공적으로 전송되었습니다.'
         });
     } catch (error) {
+        if (!isRequestActive()) return;
         return fail(res, error, req, '메시지 전송에 실패했습니다.');
     }
 });

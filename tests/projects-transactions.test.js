@@ -159,3 +159,12 @@ test('Projects.delete removes child rows and recalculates tag counts in one tran
     assert.equal(hasOperation(fixture.operations, 'delete from projects where id = ?'), true);
     assert.equal(hasOperation(fixture.operations, 'update tags t left join'), true);
 });
+test('프로젝트 업데이트 응답용 조회 실패는 쓰기와 같은 트랜잭션에서 발생한다', async () => {
+    const fixture = createModelFixture(['models', 'projects.ts'], { execute: async sql => {
+        if (/select \* from projects where id/i.test(sql.replace(/\s+/g, ' '))) throw new Error('response read failed');
+        return { affectedRows: 1 };
+    } });
+    await assert.rejects(fixture.model.update(20, { title: '수정' }), /response read failed/);
+    assert.equal(fixture.operations.some(({ sql }) => sql.startsWith('select * from projects where id')), true);
+    assert.equal(fixture.operations.some(({ sql }) => sql.startsWith('pool-single:select * from projects')), false);
+});

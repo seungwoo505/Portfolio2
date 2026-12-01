@@ -2,6 +2,7 @@ const db = require('../../db');
 
 const executeTransaction = async (callback) => {
     const connection = await db.getConnection();
+    let reusable = true;
 
     try {
         await connection.beginTransaction();
@@ -9,10 +10,15 @@ const executeTransaction = async (callback) => {
         await connection.commit();
         return result;
     } catch (error) {
-        await connection.rollback();
+        try {
+            await connection.rollback();
+        } catch {
+            reusable = false;
+        }
         throw error;
     } finally {
-        connection.release();
+        if (reusable) connection.release();
+        else connection.destroy();
     }
 };
 

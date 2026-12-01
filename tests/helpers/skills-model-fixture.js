@@ -74,6 +74,19 @@ const createSkillsDatabase = ({ rows = [], gate = null, lockResult = 1, acquireF
             remainingFailure = null;
             throw new Error('스킬 쿼리 실패');
         }
+        if (sql === 'start transaction') {
+            connection.pendingSkillInserts = new Map();
+            return;
+        }
+        if (sql === 'commit') {
+            for (const [id, row] of connection.pendingSkillInserts) storedRows.set(id, row);
+            connection.pendingSkillInserts = null;
+            return;
+        }
+        if (sql === 'rollback') {
+            connection.pendingSkillInserts = null;
+            return;
+        }
         if (sql.startsWith('select') && sql.includes('from skill_categories') && sql.includes('where id = ?')) {
             const row = storedCategories.get(Number(params[0]));
             return [row ? [{ ...row }] : []];
@@ -98,8 +111,12 @@ const createSkillsDatabase = ({ rows = [], gate = null, lockResult = 1, acquireF
                 return [await snapshotGate('conflict', snapshot, pooled)];
             }
             if (/where (?:s\.)?id = \?/.test(sql)) {
-                const row = storedRows.get(Number(params[0]));
+                const id = Number(params[0]);
+                const row = connection.pendingSkillInserts?.get(id) || storedRows.get(id);
                 const snapshot = row ? [{ ...row }] : [];
+                if (row && sql.includes('sc.name as category_name')) {
+                    snapshot[0].category_name = storedCategories.get(Number(row.category_id))?.name ?? null;
+                }
                 return [await snapshotGate('existing', snapshot, pooled)];
             }
         }
@@ -110,7 +127,8 @@ const createSkillsDatabase = ({ rows = [], gate = null, lockResult = 1, acquireF
             const fields = ['category_id', 'name', 'proficiency_level', 'years_of_experience',
                 'icon', 'color', 'display_order', 'is_featured'];
             const id = nextId++;
-            storedRows.set(id, { id, ...Object.fromEntries(fields.map((field, index) => [field, params[index]])) });
+            const rows = connection.pendingSkillInserts || storedRows;
+            rows.set(id, { id, ...Object.fromEntries(fields.map((field, index) => [field, params[index]])) });
             writes += 1;
             return [{ insertId: id }];
         }
@@ -137,14 +155,24 @@ const createSkillsDatabase = ({ rows = [], gate = null, lockResult = 1, acquireF
             const connection = {
                 released: false,
                 destroyed: false,
+                pendingSkillInserts: null,
                 execute: (query, params) => run(connection, query, params),
+                beginTransaction: () => run(connection, 'START TRANSACTION'),
+                commit: () => run(connection, 'COMMIT'),
+                rollback: () => run(connection, 'ROLLBACK'),
                 release() {
                     assert.equal([...locks.values()].some(lock => lock.owner === this), false,
                         '잠긴 커넥션을 풀에 반환하면 안 된다');
+                    assert.equal(this.pendingSkillInserts, null, '열린 트랜잭션을 풀에 반환하면 안 된다');
                     this.released = true;
                     finish();
                 },
-                destroy() { this.destroyed = true; releaseLocks(this); finish(); }
+                destroy() {
+                    this.pendingSkillInserts = null;
+                    this.destroyed = true;
+                    releaseLocks(this);
+                    finish();
+                }
             };
             connections.push(connection);
             return connection;

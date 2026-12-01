@@ -197,6 +197,26 @@ test('requirePermission hides permission name from forbidden responses', async (
     assert.equal(logCalls[0][0], '권한 인가 실패');
 });
 
+for (const result of ['denied', 'error', 'allowed']) {
+    test(`완료된 응답에서 늦은 권한 조회 ${result}는 요청을 다시 처리하지 않는다`, async () => {
+        const res = createResponse().status(408).json({ success: false });
+        const { requirePermission } = loadAuthMiddleware({
+            hasPermission: async () => {
+                res.writableEnded = true;
+                if (result === 'error') throw new Error('permission lookup failed');
+                return result === 'allowed';
+            }
+        });
+        const req = { admin: { id: 8, role: 'editor' } };
+        let continued = false;
+
+        await requirePermission('projects.create')(req, res, () => { continued = true; });
+
+        assert.equal(res.statusCode, 408);
+        assert.equal(continued, false);
+    });
+}
+
 test('requireRole hides role details from forbidden responses', () => {
     const { requireRole } = loadAuthMiddleware({});
     const req = {

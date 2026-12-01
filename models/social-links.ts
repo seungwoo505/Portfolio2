@@ -1,4 +1,5 @@
-const { executeQuery, executeQuerySingle } = require('./db-utils');
+const { executeConnectionQuery, executeConnectionQuerySingle, executeQuery, executeQuerySingle, executeTransaction } = require('./db-utils');
+const { requireCreatedRecord } = require('./db-utils/created-record');
 
 const SocialLinks = {
     /**
@@ -19,14 +20,20 @@ const SocialLinks = {
       * @param {*} data 입력값
      * @returns {Promise<any>} 처리 결과
      */
-    async create(data) {
+    async create(data, { returnRecord = false } = {}) {
         const { platform, url, icon = null, display_order, is_active = true } = data;
         const query = `
             INSERT INTO social_links (platform, url, icon, display_order, is_active) 
             VALUES (?, ?, ?, ?, ?)
         `;
-        const result = await executeQuery(query, [platform, url, icon, display_order ?? 0, is_active]);
-        return result.insertId;
+        const params = [platform, url, icon, display_order ?? 0, is_active];
+        if (!returnRecord) return (await executeQuery(query, params)).insertId;
+
+        return await executeTransaction(async connection => {
+            const { insertId } = await executeConnectionQuery(connection, query, params);
+            const record = await this.getById(insertId, executeConnectionQuerySingle.bind(null, connection));
+            return requireCreatedRecord(record);
+        });
     },
 
     /**
@@ -61,8 +68,10 @@ const SocialLinks = {
         updateValues.push(id);
 
         const query = `UPDATE social_links SET ${updateFields.join(', ')} WHERE id = ?`;
-        await executeQuery(query, updateValues);
-        return await this.getById(id);
+        return await executeTransaction(async connection => {
+            await executeConnectionQuery(connection, query, updateValues);
+            return await this.getById(id, executeConnectionQuerySingle.bind(null, connection));
+        });
     },
 
     /**
@@ -70,8 +79,8 @@ const SocialLinks = {
       * @param {*} id 입력값
      * @returns {Promise<any>} 처리 결과
      */
-    async getById(id) {
-        return await executeQuerySingle('SELECT * FROM social_links WHERE id = ?', [id]);
+    async getById(id, querySingle = executeQuerySingle) {
+        return await querySingle('SELECT * FROM social_links WHERE id = ?', [id]);
     },
 
     async delete(id) {

@@ -1,22 +1,23 @@
 const {
+    defaultQueryContext,
     executeQuery,
     executeQuerySingle
 } = require('./common');
 
-const getProjectRelations = async (id) => {
+const getProjectRelations = async (id, query = executeQuery) => {
     return await Promise.all([
-        executeQuery(`
+        query(`
             SELECT s.* FROM skills s
             INNER JOIN project_skills ps ON s.id = ps.skill_id
             WHERE ps.project_id = ?
             ORDER BY s.name ASC
         `, [id]),
-        executeQuery(`
+        query(`
             SELECT * FROM project_images
             WHERE project_id = ?
             ORDER BY display_order ASC
         `, [id]),
-        executeQuery(`
+        query(`
             SELECT t.* FROM tags t
             INNER JOIN tag_usage tu ON t.id = tu.tag_id
             WHERE tu.content_type = 'project' AND tu.content_id = ?
@@ -31,14 +32,14 @@ module.exports = {
      * @param {number} id 프로젝트 ID
      * @returns {Promise<Object|null>} 프로젝트 정보 또는 null
      */
-    async getById(id) {
-        const project = await executeQuerySingle(`
+    async getById(id, db = defaultQueryContext) {
+        const project = await db.querySingle(`
             SELECT * FROM projects WHERE id = ?
         `, [id]);
 
         if (!project) return null;
 
-        const [skills, images, tags] = await getProjectRelations(id);
+        const [skills, images, tags] = await getProjectRelations(id, db.query);
 
         return {
             ...project,
@@ -81,13 +82,13 @@ module.exports = {
     },
 
     /**
-     * @description 프로젝트 조회수를 1 증가시킨다.
+     * @description 수정 시각을 유지하면서 프로젝트 조회수를 1 증가시킨다.
      * @param {number} id 프로젝트 ID
      * @returns {Promise<boolean>} 조회수 반영 여부
      */
     async incrementView(id) {
         const result = await executeQuery(
-            'UPDATE projects SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ? AND is_published = TRUE',
+            'UPDATE projects SET view_count = COALESCE(view_count, 0) + 1, updated_at = updated_at WHERE id = ? AND is_published = TRUE',
             [id]
         );
         return result.affectedRows === 1;

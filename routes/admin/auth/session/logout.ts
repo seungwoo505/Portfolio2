@@ -1,6 +1,7 @@
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
+const { beginRequestWrite } = require('../../../../middleware/request-timeout');
 const {
     AdminUsers,
     authenticateToken,
@@ -47,6 +48,12 @@ const router: Router = express.Router();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       '408':
+ *         description: 세션 폐기를 시작하기 전에 요청 시간이 초과됨
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  *       '500':
  *         description: 서버 오류
  *         content:
@@ -55,10 +62,10 @@ const router: Router = express.Router();
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post('/logout', authenticateToken, async (req: Request, res: Response) => {
+    const isRequestActive = () => !req.aborted && !res.headersSent && !res.writableEnded && !res.destroyed;
     try {
+        if (!beginRequestWrite(req, res)) return;
         await AdminUsers.revokeSession(req.admin.sessionId);
-        res.removeHeader('X-New-Token');
-        res.removeHeader('X-New-Refresh-Token');
 
         await logAuthActivitySafe(req, {
             adminId: req.admin.id,
@@ -73,11 +80,15 @@ router.post('/logout', authenticateToken, async (req: Request, res: Response) =>
             logoutTime: new Date().toISOString()
         }, req.admin);
 
+        if (!isRequestActive()) return;
+        res.removeHeader('X-New-Token');
+        res.removeHeader('X-New-Refresh-Token');
         res.json({
             success: true,
             message: '로그아웃되었습니다.'
         });
     } catch (error) {
+        if (!isRequestActive()) return;
         res.status(500).json({
             success: false,
             message: '로그아웃 중 오류가 발생했습니다.'

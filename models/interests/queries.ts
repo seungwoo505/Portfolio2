@@ -15,8 +15,8 @@ const getByCategory = async (category) => (
     `, [category])
 );
 
-const getById = async (id) => (
-    await executeQuerySingle(`
+const getById = async (id, querySingle = executeQuerySingle) => (
+    await querySingle(`
         SELECT * FROM interests
         WHERE id = ?
     `, [id])

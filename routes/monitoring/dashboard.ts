@@ -5,6 +5,7 @@ const {
     CacheUtils,
     adminOnly,
     buildErrorLog,
+    canRespond,
     logger,
     redisCache
 } = require('./common');
@@ -138,6 +139,7 @@ router.get('/dashboard', ...adminOnly, async (req: Request, res: Response) => {
 
         const memoryCacheStats = CacheUtils.getStats();
         const redisStats = await redisCache.getStats();
+        if (!canRespond(req, res)) return;
 
         const systemInfo = {
             nodeVersion: process.version,
@@ -166,6 +168,7 @@ router.get('/dashboard', ...adminOnly, async (req: Request, res: Response) => {
             }
         });
     } catch (error) {
+        if (!canRespond(req, res)) return;
         logger.error('모니터링 대시보드 조회 실패', buildErrorLog(error, req));
         res.status(500).json({
             success: false,

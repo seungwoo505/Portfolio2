@@ -39,15 +39,19 @@ module.exports = {
     /**
      * @description 스킬 모델에서 ID로 기술을 조회한다.
      * @param {*} id 입력값
+     * @param {*} [connection] 기존 트랜잭션 연결
      * @returns {Promise<any>} 처리 결과
      */
-    async getSkillById(id) {
-        return await executeQuerySingle(`
+    async getSkillById(id, connection = null) {
+        const query = `
             SELECT s.*, sc.name as category_name 
             FROM skills s
             LEFT JOIN skill_categories sc ON s.category_id = sc.id
             WHERE s.id = ?
-        `, [id]);
+        `;
+        if (!connection) return await executeQuerySingle(query, [id]);
+        const [rows] = await connection.execute(query, [id]);
+        return rows[0] || null;
     },
 
     async getSkillsByCategory(categoryId) {

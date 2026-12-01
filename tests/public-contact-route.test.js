@@ -83,6 +83,36 @@ test('public contact claims duplicate key before create completes', async () => 
 
 const validContact = { name: '홍길동', email: 'person@example.com', subject: '문의', message: '협업 문의입니다.' };
 
+test('each public settings worker immediately omits a newly private key', async () => {
+    let visible = true;
+    const settings = { getPublicSettings: async () => visible ? { custom_public: 'old public value' } : {} };
+    const startWorker = () => {
+        const cache = createCacheStub();
+        const stored = new Map();
+        cache.cacheApiResponse = async (key, read) => {
+            if (!stored.has(key)) stored.set(key, await read());
+            return stored.get(key);
+        };
+        return startRouterServer(loadPublicRoute({ SiteSettings: settings, CacheUtils: cache }));
+    };
+    const first = await startWorker();
+    const second = await startWorker();
+    try {
+        const read = async server => {
+            const response = await fetch(server.baseUrl + '/settings');
+            return { body: await response.json(), cache: response.headers.get('cache-control') };
+        };
+        assert.deepEqual((await read(first)).body.data, { custom_public: 'old public value' });
+        assert.deepEqual((await read(second)).body.data, { custom_public: 'old public value' });
+        visible = false;
+        assert.deepEqual(await read(first), { body: { success: true, data: {} }, cache: 'no-store' });
+        assert.deepEqual(await read(second), { body: { success: true, data: {} }, cache: 'no-store' });
+    } finally {
+        await first.close();
+        await second.close();
+    }
+});
+
 test('관리자 문의 설정을 변경하면 공개 설정 캐시와 무관하게 접수를 차단하거나 허용한다', async () => {
     const settings = {};
     const created = [];

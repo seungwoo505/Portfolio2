@@ -24,6 +24,9 @@ const getClientIp = (req: Request): string | undefined => req.ip || req.connecti
  */
 const requirePermission = (permissionName: string): RequestHandler => {
     return async (req, res, next) => {
+        const isRequestActive = () => !req.aborted && !res.headersSent && !res.writableEnded && !res.destroyed;
+        if (!isRequestActive()) return;
+
         try {
             if (!req.admin) {
                 return res.status(401).json({
@@ -37,6 +40,7 @@ const requirePermission = (permissionName: string): RequestHandler => {
             }
 
             const hasPermission = await AdminUsers.hasPermission(req.admin.id, permissionName);
+            if (!isRequestActive()) return;
 
             if (!hasPermission) {
                 logger.warn('권한 인가 실패', {
@@ -53,6 +57,7 @@ const requirePermission = (permissionName: string): RequestHandler => {
 
             next();
         } catch (error) {
+            if (!isRequestActive()) return;
             logger.error('권한 확인 실패', {
                 requestId: req.requestId,
                 adminId: req.admin?.id,

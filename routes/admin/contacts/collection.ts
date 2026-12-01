@@ -1,7 +1,7 @@
 const express = require('express');
 const { logger, buildErrorLog } = require('../common');
 const ContactMessages = require('../../../models/contact-messages');
-const { parsePagination } = require('../../../utils/pagination');
+const { buildPaginationMeta, parsePagination } = require('../../../utils/pagination');
 const { toOptionalBoolean } = require('../../../utils/filter-values');
 const { authenticateToken, requirePermission } = require('../../../middleware/auth');
 
@@ -114,12 +114,7 @@ router.get('/contacts', authenticateToken, requirePermission('contacts.read'), a
         res.json({
             success: true,
             data: messages,
-            pagination: {
-                page,
-                limit,
-                total,
-                totalPages: Math.ceil(total / limit)
-            }
+            pagination: buildPaginationMeta({ page, limit }, total)
         });
     } catch (error) {
         logger.error('연락처 메시지 목록 조회 실패', buildErrorLog(error, req));

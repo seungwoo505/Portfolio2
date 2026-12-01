@@ -1,4 +1,5 @@
-const { executeQuery } = require('../db-utils');
+const { executeConnectionQuery, executeConnectionQuerySingle, executeQuery, executeTransaction } = require('../db-utils');
+const { requireCreatedRecord } = require('../db-utils/created-record');
 const { getById } = require('./queries');
 const {
     hasOwn,
@@ -18,7 +19,7 @@ const allowedUpdateFields = [
     'achievements'
 ];
 
-const create = async (data) => {
+const create = async (data, { returnRecord = false } = {}) => {
     const {
         type,
         title,
@@ -60,8 +61,13 @@ const create = async (data) => {
         )
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `;
-    const result = await executeQuery(query, params);
-    return result.insertId;
+    if (!returnRecord) return (await executeQuery(query, params)).insertId;
+
+    return await executeTransaction(async connection => {
+        const { insertId } = await executeConnectionQuery(connection, query, params);
+        const record = await getById(insertId, executeConnectionQuerySingle.bind(null, connection));
+        return requireCreatedRecord(record);
+    });
 };
 
 const update = async (id, data) => {
@@ -83,8 +89,10 @@ const update = async (id, data) => {
     updateValues.push(id);
 
     const query = `UPDATE experiences SET ${updateFields.join(', ')} WHERE id = ?`;
-    await executeQuery(query, updateValues);
-    return await getById(id);
+    return await executeTransaction(async connection => {
+        await executeConnectionQuery(connection, query, updateValues);
+        return await getById(id, executeConnectionQuerySingle.bind(null, connection));
+    });
 };
 
 const deleteExperience = async (id) => {

@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { Request, RequestHandler, Response } from 'express';
 
 const logger = require('../../../log');
 const {
@@ -23,6 +23,11 @@ const setPublicCacheHeaders = (res: Response): void => {
 const ok = (res: Response, data: unknown, extra: Record<string, unknown> = {}) => {
     setPublicCacheHeaders(res);
     return sendSuccess(res, data, extra);
+};
+
+const preventContentCaching: RequestHandler = (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
 };
 
 const notFound = (res: Response, message = '요청한 공개 리소스를 찾을 수 없습니다.') => (
@@ -54,5 +59,6 @@ module.exports = {
     badRequest,
     fail,
     notFound,
-    ok
+    ok,
+    preventContentCaching
 };

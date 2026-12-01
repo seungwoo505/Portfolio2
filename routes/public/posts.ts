@@ -3,6 +3,7 @@ import type { Request, Response, Router } from 'express';
 const express = require('express');
 const BlogPosts = require('../../models/blog-posts');
 const { isValidSlug } = require('../../utils/slug');
+const { sendSuccess } = require('../../utils/api-response');
 const {
     CacheUtils,
     badRequest,
@@ -10,13 +11,13 @@ const {
     buildPostFilters,
     fail,
     incrementViewOnce,
-    loadCachedPaginatedResource,
-    loadCachedSlugResource,
+    loadPaginatedResource,
     notFound,
-    ok
+    preventContentCaching
 } = require('./common');
 
 const router: Router = express.Router();
+router.use('/posts', preventContentCaching);
 
 /**
  * @swagger
@@ -641,14 +642,12 @@ router.get('/posts', async (req: Request, res: Response) => {
         if (filters.error) {
             return badRequest(res, filters.error);
         }
-        const data = await loadCachedPaginatedResource({
-            cachePrefix: 'blog_posts',
-            filters,
+        const data = await loadPaginatedResource({
             loadItems: () => BlogPosts.getWithFilters(filters),
             loadTotal: () => BlogPosts.getCountWithFilters(filters)
         });
 
-        return ok(res, data.items, {
+        return sendSuccess(res, data.items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
     } catch (error) {
@@ -671,15 +670,12 @@ router.get('/posts/tag/:tagSlug', async (req: Request, res: Response) => {
             return badRequest(res, filters.error);
         }
 
-        const data = await loadCachedPaginatedResource({
-            cachePrefix: 'blog_posts',
-            cacheParts: ['tag', tagSlug],
-            filters,
+        const data = await loadPaginatedResource({
             loadItems: () => BlogPosts.getWithFilters(filters),
             loadTotal: () => BlogPosts.getCountWithFilters(filters)
         });
 
-        return ok(res, data.items, {
+        return sendSuccess(res, data.items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
     } catch (error) {
@@ -688,7 +684,6 @@ router.get('/posts/tag/:tagSlug', async (req: Request, res: Response) => {
 });
 
 router.post('/posts/:slug/view', async (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store');
     try {
         const { slug } = req.params;
         if (!isValidSlug(slug)) {
@@ -724,17 +719,13 @@ router.get('/posts/:slug', async (req: Request, res: Response) => {
             return badRequest(res, '유효한 slug가 필요합니다.');
         }
 
-        const data = await loadCachedSlugResource({
-            cachePrefix: 'blog_post',
-            slug,
-            loadResource: () => BlogPosts.getBySlug(slug)
-        });
+        const data = await BlogPosts.getBySlug(slug);
 
         if (!data) {
             return notFound(res, '블로그 글을 찾을 수 없습니다.');
         }
 
-        return ok(res, data);
+        return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '블로그 글 정보를 가져오는데 실패했습니다.');
     }

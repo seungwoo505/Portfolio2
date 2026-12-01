@@ -13,7 +13,7 @@ type IncrementViewOptions = {
     req: Request;
     loadTarget: () => Promise<ViewTarget | null>;
     increment: (id: number) => Promise<boolean>;
-    invalidate: () => void;
+    invalidate?: () => void;
 };
 
 const getClientFingerprint = (req: Request): string => hashCachePart([
@@ -47,7 +47,7 @@ const incrementViewOnce = async ({ resourceType, slug, req, loadTarget, incremen
 
     if (counted) {
         try {
-            invalidate();
+            invalidate?.();
         } catch (error) {
             logger.error('조회수 캐시 무효화 실패', {
                 requestId: req.requestId,

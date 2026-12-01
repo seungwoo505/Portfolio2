@@ -230,6 +230,10 @@ const createAdminUsersFixture = async ({ password = 'correct-password', hooks = 
             return Number(params[0]) === adminUser.id ? [selectUser()] : [];
         }
 
+        if (sql.includes("show columns from admin_user_permissions like 'admin_id'")) return [{ Field: 'admin_id' }];
+        if (sql.includes('join admin_role_permissions')) return [{ name: 'dashboard.read', resource: 'dashboard', action: 'read' }];
+        if (sql.includes('join admin_user_permissions')) return [];
+
         if (sql.includes('from admin_sessions')) {
             const session = sessions.find((item) => (
                 item.session_id === params[0]

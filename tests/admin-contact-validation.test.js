@@ -2,16 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadAdminRoute, requestJson } = require('./helpers/admin-route-loader');
 
-test('admin contact read maps missing messages to 404 before update', async () => {
-    let markAsReadCalled = false;
+test('admin contact read maps a missing record from the atomic update to 404', async () => {
     const router = loadAdminRoute(['routes', 'admin', 'contacts.ts'], [{
         segments: ['models', 'contact-messages.ts'],
         moduleExports: {
-            getById: async () => null,
-            markAsRead: async () => {
-                markAsReadCalled = true;
-                return { id: 3 };
-            }
+            getById: async () => ({ id: 3 }),
+            markAsRead: async () => null
         }
     }]);
 
@@ -21,7 +17,6 @@ test('admin contact read maps missing messages to 404 before update', async () =
 
     assert.equal(status, 404);
     assert.equal(body.message, '메시지를 찾을 수 없습니다.');
-    assert.equal(markAsReadCalled, false);
 });
 
 test('admin contact list rejects invalid unread filters before model calls', async () => {

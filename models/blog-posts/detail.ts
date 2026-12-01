@@ -1,19 +1,16 @@
 const {
     CacheUtils,
+    defaultQueryContext,
     executeQuery,
     executeQuerySingle
 } = require('./common');
 
-const getPostTags = async (postId) => {
-    return await executeQuery(`
+const mapPostDetail = async (post, query = executeQuery) => {
+    const tags = await query(`
         SELECT t.* FROM tags t
         INNER JOIN tag_usage tu ON t.id = tu.tag_id
         WHERE tu.content_type = 'blog_post' AND tu.content_id = ?
-    `, [postId]);
-};
-
-const mapPostDetail = async (post) => {
-    const tags = await getPostTags(post.id);
+    `, [post.id]);
     return {
         ...post,
         featured: Boolean(post.is_featured),
@@ -28,17 +25,12 @@ module.exports = {
      * @returns {Promise<Object|null>} 블로그 글 데이터 또는 null
      */
     async getBySlug(slug) {
-        const cacheKey = CacheUtils.generateKey('blog_post', 'slug', slug);
+        const post = await executeQuerySingle(`
+            SELECT * FROM blog_posts WHERE slug = ? AND is_published = TRUE
+        `, [slug]);
 
-        return await CacheUtils.cacheApiResponse(cacheKey, async () => {
-            const post = await executeQuerySingle(`
-                SELECT * FROM blog_posts WHERE slug = ? AND is_published = TRUE
-            `, [slug]);
-
-            if (!post) return null;
-
-            return await mapPostDetail(post);
-        }, 600);
+        if (!post) return null;
+        return await mapPostDetail(post);
     },
 
     /**
@@ -65,12 +57,12 @@ module.exports = {
      * @param {number} id 블로그 글 ID
      * @returns {Promise<Object|null>} 블로그 글 데이터 또는 null
      */
-    async getById(id) {
-        const post = await executeQuerySingle('SELECT * FROM blog_posts WHERE id = ?', [id]);
+    async getById(id, db = defaultQueryContext) {
+        const post = await db.querySingle('SELECT * FROM blog_posts WHERE id = ?', [id]);
 
         if (!post) return null;
 
-        return await mapPostDetail(post);
+        return await mapPostDetail(post, db.query);
     },
 
     /**
@@ -90,13 +82,13 @@ module.exports = {
     },
 
     /**
-     * @description 블로그 글 조회수를 1 증가시킨다.
+     * @description 수정 시각을 유지하면서 블로그 글 조회수를 1 증가시킨다.
      * @param {number} id 블로그 글 ID
      * @returns {Promise<boolean>} 조회수 반영 여부
      */
     async incrementView(id) {
         const result = await executeQuery(
-            'UPDATE blog_posts SET view_count = COALESCE(view_count, 0) + 1 WHERE id = ? AND is_published = TRUE',
+            'UPDATE blog_posts SET view_count = COALESCE(view_count, 0) + 1, updated_at = updated_at WHERE id = ? AND is_published = TRUE',
             [id]
         );
         return result.affectedRows === 1;

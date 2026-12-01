@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const bcrypt = require('bcryptjs');
 const { createAdminUsersFixture } = require('./helpers/admin-auth-fixture');
+const { createAdminIdentityFixture } = require('./helpers/admin-identity-fixture');
 
 test('User-Agent 없이 로그인해도 세션 메타데이터를 SQL NULL로 저장한다', async () => {
     const { AdminUsers, sessions, queryCalls } = await createAdminUsersFixture();
@@ -173,20 +174,40 @@ test('AdminUsers.cleanupExpiredSessions falls back for partially numeric retenti
 });
 
 test('AdminUsers.update can explicitly clear nullable profile fields', async () => {
-    const { AdminUsers, queryCalls } = await createAdminUsersFixture();
+    const { AdminUsers, calls, users } = await createAdminIdentityFixture();
+    for (const user of users) user.role = 'super_admin';
 
     await AdminUsers.update(1, {
         full_name: null,
         is_active: false
     });
 
-    const updateCall = queryCalls.find((call) => call.sql.startsWith('update admin_users'));
+    const updateCall = calls.find((call) => call.sql?.startsWith('update admin_users'));
     assert.ok(updateCall);
     assert.equal(updateCall.sql.includes('coalesce'), false);
     assert.equal(updateCall.sql.includes('full_name = ?'), true);
     assert.equal(updateCall.sql.includes('is_active = ?'), true);
     assert.equal(updateCall.sql.includes('username = ?'), false);
     assert.deepEqual(updateCall.params, [null, false, 1]);
+});
+
+test('관리자 이름만 변경할 때 응답용 조회가 실패하면 변경을 롤백한다', async () => {
+    const { AdminUsers, adminUser, hooks, queryCalls, transactionCalls } = await createAdminUsersFixture();
+    const fullName = adminUser.full_name;
+    hooks.beforeQuery = ({ sql }) => {
+        if (sql.startsWith('select * from admin_users where id =') && !sql.includes('for update')) {
+            throw new Error('응답용 조회 실패');
+        }
+    };
+    await assert.rejects(AdminUsers.update(1, { full_name: '새 이름' }), /응답용 조회 실패/);
+    assert.equal(adminUser.full_name, fullName);
+    assert.ok(transactionCalls.some(call => call.event === 'rollback'));
+    assert.equal(queryCalls.some(call => call.sql.includes('get_lock(')), false);
+
+    hooks.beforeQuery = null;
+    const updated = await AdminUsers.update(1, { full_name: '새 이름' });
+    assert.equal(updated.full_name, '새 이름');
+    assert.equal(adminUser.full_name, '새 이름');
 });
 
 test('AdminUsers.update hashes password and revokes active sessions', async () => {

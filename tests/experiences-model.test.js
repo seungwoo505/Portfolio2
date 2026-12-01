@@ -12,7 +12,8 @@ test('Experiences.update can explicitly clear nullable fields', async () => {
         is_current: false
     });
 
-    const updateExperience = fixture.operations.find((operation) => operation.sql.startsWith('pool:update experiences'));
+    assert.equal(fixture.transactionCount, 1);
+    const updateExperience = fixture.operations.find((operation) => operation.sql.startsWith('update experiences'));
     assert.ok(updateExperience);
     assert.equal(updateExperience.sql.includes('coalesce'), false);
     assert.equal(updateExperience.sql.includes('location = ?'), true);
@@ -42,7 +43,8 @@ test('경력 수정은 성과 필드 생략 시 보존하고 배열을 지정하
     await fixture.model.update(7, { achievements: ['새 성과'] });
     await fixture.model.update(7, { achievements: [] });
 
-    const updates = fixture.operations.filter((operation) => operation.sql.startsWith('pool:update experiences'));
+    assert.equal(fixture.transactionCount, 3);
+    const updates = fixture.operations.filter((operation) => operation.sql.startsWith('update experiences'));
     assert.equal(updates.length, 3);
     assert.doesNotMatch(updates[0].sql, /achievements/);
     assert.match(updates[1].sql, /achievements = \?/);

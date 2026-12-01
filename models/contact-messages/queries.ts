@@ -1,4 +1,4 @@
-const { executeQuery, executeQuerySingle } = require('../db-utils');
+const { executeConnectionQuerySingle, executeQuery, executeQuerySingle } = require('../db-utils');
 
 const getAll = async (limit = 50, offset = 0) => (
     await executeQuery(`
@@ -8,9 +8,12 @@ const getAll = async (limit = 50, offset = 0) => (
     `, [limit, offset])
 );
 
-const getById = async (id) => (
-    await executeQuerySingle('SELECT * FROM contact_messages WHERE id = ?', [id])
-);
+const getById = async (id, connection?) => {
+    const query = 'SELECT * FROM contact_messages WHERE id = ?';
+    return connection
+        ? await executeConnectionQuerySingle(connection, query, [id])
+        : await executeQuerySingle(query, [id]);
+};
 
 const getUnread = async (limit = 50, offset = 0) => (
     await executeQuery(`

@@ -9,6 +9,7 @@ const {
     logger
 } = require('./common');
 const { getPasswordByteLimitError } = require('../../utils/admin-validation');
+const { AuthenticationError } = require('../../utils/authentication-error');
 
 const isLoginLocked = (value) => value === true || value === 1 || value === '1';
 
@@ -21,7 +22,7 @@ module.exports = {
      * @param {*} userAgent 입력값
      * @returns {Promise<any>} 처리 결과
      */
-    async login(username, password, ipAddress, userAgent) {
+    async login(username, password, ipAddress, userAgent, { includePermissions = false, beginWrite = () => true } = {}) {
         logger.auth('로그인 시도', null, { username, ipAddress, userAgent });
 
         const userRow = await executeQuerySingle(`
@@ -31,7 +32,7 @@ module.exports = {
 
         if (!userRow) {
             logger.security('로그인 실패 - 사용자를 찾을 수 없음', { username, ipAddress });
-            throw new Error('사용자를 찾을 수 없습니다.');
+            throw new AuthenticationError('사용자를 찾을 수 없습니다.');
         }
 
         const { login_is_locked: isLocked, ...user } = userRow;
@@ -41,7 +42,7 @@ module.exports = {
                 lockedUntil: user.locked_until,
                 ipAddress
             });
-            throw new Error('계정이 일시적으로 잠겨있습니다.');
+            throw new AuthenticationError('계정이 일시적으로 잠겨있습니다.');
         }
 
         const isValidPassword = typeof password === 'string'
@@ -54,8 +55,8 @@ module.exports = {
                 failedAttempts: user.failed_login_attempts + 1,
                 ipAddress
             });
-            await this.incrementFailedAttempts(user.id);
-            throw new Error('비밀번호가 올바르지 않습니다.');
+            if (beginWrite()) await this.incrementFailedAttempts(user.id);
+            throw new AuthenticationError('비밀번호가 올바르지 않습니다.');
         }
 
         const result = await executeTransaction(async (connection) => {
@@ -66,16 +67,19 @@ module.exports = {
             `, [user.id]);
 
             if (!currentUserRow || !currentUserRow.is_active) {
-                throw new Error('사용자를 찾을 수 없습니다.');
+                throw new AuthenticationError('사용자를 찾을 수 없습니다.');
             }
             const { login_is_locked: isCurrentlyLocked, ...currentUser } = currentUserRow;
             if (isLoginLocked(isCurrentlyLocked)) {
-                throw new Error('계정이 일시적으로 잠겨있습니다.');
+                throw new AuthenticationError('계정이 일시적으로 잠겨있습니다.');
             }
             if (currentUser.password_hash !== user.password_hash) {
-                throw new Error('비밀번호가 올바르지 않습니다.');
+                throw new AuthenticationError('비밀번호가 올바르지 않습니다.');
             }
 
+            const permissions = includePermissions
+                ? await this.getUserPermissions(currentUser.id, { db, user: currentUser, strict: true })
+                : undefined;
             await this.handleSuccessfulLogin(currentUser.id, ipAddress, db);
 
             const sessionId = crypto.randomUUID();
@@ -89,11 +93,13 @@ module.exports = {
                 ipAddress,
                 userAgent
             }, db);
+            if (!beginWrite()) throw new Error('요청이 종료되어 로그인 세션 저장을 취소했습니다.');
 
             return {
                 user: this.sanitizeUser(currentUser),
                 token,
-                refreshToken
+                refreshToken,
+                ...(includePermissions ? { permissions } : {})
             };
         });
 

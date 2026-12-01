@@ -51,9 +51,10 @@ const createRedisMonitoringFixture = ({
         filename: redisModulePath,
         loaded: true,
         exports: {
-            createClient: () => {
+            createClient: (options) => {
                 const listeners = new Map();
                 const client = {
+                    reconnectStrategy: options.socket.reconnectStrategy,
                     isOpen: false,
                     isReady: false,
                     on: (event, listener) => { listeners.set(event, listener); },

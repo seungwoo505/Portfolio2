@@ -4,6 +4,8 @@ const logger = require("../log");
 const { parseIntegerEnv } = require("../utils/env-number");
 const { sendError } = require("../utils/api-response");
 
+const writeGuards = new WeakMap<Response, () => boolean>();
+
 const REQUEST_TIMEOUT = parseIntegerEnv(process.env.REQUEST_TIMEOUT, {
     fallback: 2000,
     min: 1,
@@ -25,7 +27,8 @@ const getRequestTimeout = (req: Request): number => (
 const requestTimeoutMiddleware = (req: Request, res: Response, next: NextFunction) => {
     let isTimedOut = false;
     const requestTimeout = getRequestTimeout(req);
-    const timeoutId = setTimeout(() => {
+    const deadline = performance.now() + requestTimeout;
+    const expireRequest = () => {
         if (!isTimedOut && !res.headersSent) {
             isTimedOut = true;
 
@@ -42,16 +45,35 @@ const requestTimeoutMiddleware = (req: Request, res: Response, next: NextFunctio
                 timeout: requestTimeout
             });
         }
-    }, requestTimeout);
+    };
+    const timeoutId = setTimeout(expireRequest, requestTimeout);
 
-    const clearRequestTimeout = () => clearTimeout(timeoutId);
+    writeGuards.set(res, () => {
+        if (performance.now() >= deadline) {
+            expireRequest();
+            return false;
+        }
+        // A write that cannot be cancelled safely must report its actual result.
+        clearTimeout(timeoutId);
+        return true;
+    });
+
+    const clearRequestTimeout = () => {
+        clearTimeout(timeoutId);
+        writeGuards.delete(res);
+    };
     res.once("finish", clearRequestTimeout);
     res.once("close", clearRequestTimeout);
 
     next();
 };
 
+const beginRequestWrite = (req: Request, res: Response): boolean => (
+    !req.aborted && !res.headersSent && !res.writableEnded && !res.destroyed && (writeGuards.get(res)?.() ?? true)
+);
+
 module.exports = {
+    beginRequestWrite,
     REQUEST_TIMEOUT,
     AI_REQUEST_TIMEOUT,
     requestTimeoutMiddleware

@@ -17,7 +17,10 @@ const db = {
         if (params.includes(undefined)) throw new TypeError('undefined SQL binding');
         return { insertId: 1, affectedRows: 1 };
     },
-    executeQuerySingle: async query => /where id = \?/i.test(query) ? { id: 1 } : null
+    executeQuerySingle: async query => /where id = \?/i.test(query) ? { id: 1 } : null,
+    executeTransaction: callback => callback({}),
+    executeConnectionQuery: (_connection, query, params) => db.executeQuery(query, params),
+    executeConnectionQuerySingle: (_connection, query, params) => db.executeQuerySingle(query, params)
 };
 
 for (const entry of cases) {

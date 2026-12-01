@@ -63,7 +63,7 @@ test('삭제 또는 비공개 전환으로 UPDATE가 행을 변경하지 않으�
     }
 });
 
-test('조회 중 비공개로 전환한 글은 후속 요청에 노출되지 않는다', { timeout: 5000 }, async () => {
+test('다른 프로세스에서 조회 중 비공개로 전환한 글은 후속 요청에 노출되지 않는다', { timeout: 5000 }, async () => {
     let published = true;
     let releaseQuery;
     let markStarted;
@@ -82,12 +82,12 @@ test('조회 중 비공개로 전환한 글은 후속 요청에 노출되지 않
         const first = fetch(`${server.baseUrl}/posts/post-a`);
         await started;
         published = false;
-        CacheUtils.invalidateResources('blog');
         releaseQuery();
         await (await first).json();
 
         const after = await fetch(`${server.baseUrl}/posts/post-a`);
         assert.equal(after.status, 404);
+        assert.equal(after.headers.get('cache-control'), 'no-store');
         assert.equal((await after.json()).success, false);
     } finally {
         releaseQuery?.();

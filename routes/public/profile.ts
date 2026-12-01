@@ -4,7 +4,8 @@ const express = require('express');
 const PersonalInfo = require('../../models/personal-info');
 const SocialLinks = require('../../models/social-links');
 const SiteSettings = require('../../models/site-settings');
-const { cacheKey, cached, fail, ok } = require('./common');
+const { sendSuccess } = require('../../utils/api-response');
+const { cacheKey, cached, fail, ok, preventContentCaching } = require('./common');
 
 const router: Router = express.Router();
 
@@ -109,6 +110,11 @@ const router: Router = express.Router();
  *     responses:
  *       '200':
  *         description: 조회 성공
+ *         headers:
+ *           Cache-Control:
+ *             schema:
+ *               type: string
+ *               example: no-store
  *         content:
  *           application/json:
  *             schema:
@@ -215,11 +221,14 @@ router.get('/profile', async (req: Request, res: Response) => {
     }
 });
 
-router.get('/settings', async (req: Request, res: Response) => {
+router.get('/settings', preventContentCaching, async (req: Request, res: Response) => {
     try {
-        const data = await cached(cacheKey('settings', 'public'), () => SiteSettings.getPublicSettings());
-        return ok(res, data);
+        // A setting can become private on another worker at any time.
+        const data = await SiteSettings.getPublicSettings();
+        if (req.aborted || res.headersSent || res.writableEnded || res.destroyed) return;
+        return sendSuccess(res, data);
     } catch (error) {
+        if (req.aborted || res.headersSent || res.writableEnded || res.destroyed) return;
         return fail(res, error, req, '공개 설정 정보를 가져오는데 실패했습니다.');
     }
 });

@@ -232,8 +232,7 @@ router.post('/social-links',
                 });
             }
 
-            const id = await SocialLinks.create(body);
-            const link = await SocialLinks.getById(id);
+            const link = await SocialLinks.create(body, { returnRecord: true });
             CacheUtils.invalidateResources('social_links');
             res.status(201).json({
                 success: true,

@@ -1,6 +1,8 @@
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
+const { beginRequestWrite } = require('../../../../middleware/request-timeout');
+const { AuthenticationError } = require('../../../../utils/authentication-error');
 const {
     AdminUsers,
     buildErrorLog,
@@ -48,7 +50,13 @@ const getErrorMessage = (error: unknown): string => (
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       '401':
- *         description: 인증 토큰이 없거나 유효하지 않음
+ *         description: 로그인 자격 증명이 유효하지 않거나 계정이 잠김
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       '408':
+ *         description: 로그인 변경 사항을 커밋하기 전에 요청 시간이 초과됨
  *         content:
  *           application/json:
  *             schema:
@@ -59,8 +67,15 @@ const getErrorMessage = (error: unknown): string => (
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       '500':
+ *         description: 로그인 서비스 처리 실패
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.post('/login', async (req: Request, res: Response) => {
+    const isRequestActive = () => !req.aborted && !res.headersSent && !res.writableEnded && !res.destroyed;
     const body = trimStringFields(getPlainBody(req), ['username']);
     const username = body.username;
     const password = body.password;
@@ -77,9 +92,9 @@ router.post('/login', async (req: Request, res: Response) => {
             username,
             password,
             req.ip,
-            req.headers['user-agent']
+            req.headers['user-agent'],
+            { includePermissions: true, beginWrite: () => beginRequestWrite(req, res) }
         );
-        const permissions = await AdminUsers.getUserPermissions(result.user.id);
 
         await logAuthActivitySafe(req, {
             adminId: result.user.id,
@@ -96,15 +111,18 @@ router.post('/login', async (req: Request, res: Response) => {
 
         logger.incrementCounter('loginSuccess');
 
+        if (!isRequestActive()) return;
         res.json({
             success: true,
             message: '로그인되었습니다.',
-            data: {
-                ...result,
-                permissions
-            }
+            data: result
         });
     } catch (error) {
+        if (!isRequestActive()) return;
+        if (!(error instanceof AuthenticationError)) {
+            logger.error('관리자 로그인 처리 오류', buildErrorLog(error, req));
+            return res.status(500).json({ success: false, message: '로그인 처리 중 오류가 발생했습니다.' });
+        }
         await logAuthActivitySafe(req, {
             action: 'admin_login_failed',
             details: `${username || 'unknown'} 로그인 실패`
@@ -122,6 +140,7 @@ router.post('/login', async (req: Request, res: Response) => {
             username
         }));
 
+        if (!isRequestActive()) return;
         res.status(401).json({
             success: false,
             message: genericLoginFailureMessage

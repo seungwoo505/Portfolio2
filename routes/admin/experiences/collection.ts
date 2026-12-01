@@ -290,8 +290,7 @@ router.post('/experiences',
             }
 
             const mappedData = mapExperienceBody(body);
-            const id = await Experiences.create(mappedData);
-            const newExperience = await Experiences.getById(id);
+            const newExperience = await Experiences.create(mappedData, { returnRecord: true });
             CacheUtils.invalidateResources('experiences');
 
             res.status(201).json({

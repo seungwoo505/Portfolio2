@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
+const { loadAdminRoute } = require('./helpers/admin-route-loader');
 
 const {
     clearRootModules,
@@ -59,7 +60,7 @@ const adminProjectRouteModules = [
     ['routes', 'admin', 'projects', 'detail.ts']
 ];
 
-test('admin blog list returns count-based pagination total', async () => {
+test('admin blog list returns a numeric pagination total from a MySQL COUNT string', async () => {
     clearRootModules([
         ...adminBlogRouteModules,
         ['routes', 'admin', 'common.ts'],
@@ -79,7 +80,7 @@ test('admin blog list returns count-based pagination total', async () => {
         getAll: async () => [{ id: 1 }],
         getCountWithFilters: async (filters) => {
             countFilters.push(filters);
-            return 42;
+            return '42';
         }
     });
     stubRootModule(['utils', 'cache.ts'], { invalidateResources: () => 0 });
@@ -98,7 +99,7 @@ test('admin blog list returns count-based pagination total', async () => {
     });
 });
 
-test('admin featured project list returns count-based pagination total', async () => {
+test('admin featured project list returns a numeric pagination total from a MySQL COUNT string', async () => {
     clearRootModules([
         ...adminProjectRouteModules,
         ['routes', 'admin', 'common.ts'],
@@ -125,7 +126,7 @@ test('admin featured project list returns count-based pagination total', async (
         getAll: async () => [],
         getCountWithFilters: async (filters) => {
             countFilters.push(filters);
-            return 7;
+            return '7';
         }
     });
     stubRootModule(['utils', 'cache.ts'], { invalidateResources: () => 0 });
@@ -147,6 +148,30 @@ test('admin featured project list returns count-based pagination total', async (
         total: 7,
         totalPages: 4
     });
+});
+
+test('admin contacts keep numeric pagination metadata for an empty collection', async () => {
+    const router = loadAdminRoute(['routes', 'admin', 'contacts.ts'], [{
+        segments: ['models', 'contact-messages.ts'],
+        moduleExports: { getAll: async () => [], countAll: async () => 0 }
+    }]);
+
+    const { status, body } = await requestJson(router, '/contacts?limit=2&page=3');
+
+    assert.equal(status, 200);
+    assert.deepEqual(body.pagination, { page: 3, limit: 2, total: 0, totalPages: 0 });
+});
+
+test('admin logs returns a numeric COUNT total and preserves the pages alias', async () => {
+    const router = loadAdminRoute(['routes', 'admin', 'logs.ts'], [{
+        segments: ['models', 'activity-logs.ts'],
+        moduleExports: { findWithFilters: async () => [{ id: 1 }], countWithFilters: async () => '7' }
+    }]);
+
+    const { status, body } = await requestJson(router, '/logs?limit=2&page=2');
+
+    assert.equal(status, 200);
+    assert.deepEqual(body.pagination, { page: 2, limit: 2, total: 7, totalPages: 4, pages: 4 });
 });
 
 test('admin project list rejects invalid featured filters before model calls', async () => {

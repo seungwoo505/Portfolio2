@@ -6,10 +6,9 @@ const fixture = ({ column = 'admin_id', failOnce = false } = {}) => {
     clearRootModules([['models', 'admin-users', 'permissions.ts']]);
     let failed = false;
     let schemaQueries = 0;
-    stubRootModule(['models', 'admin-users', 'common.ts'], {
-        logger: createNoopLogger(),
-        executeQuery: async () => [{ name: 'contacts.read' }],
-        executeQuerySingle: async query => {
+    const db = {
+        query: async () => [{ name: 'contacts.read' }],
+        querySingle: async query => {
             if (query.includes('SHOW COLUMNS')) {
                 schemaQueries++;
                 if (failOnce && !failed && query.includes(`'${column}'`)) {
@@ -20,6 +19,11 @@ const fixture = ({ column = 'admin_id', failOnce = false } = {}) => {
             }
             return query.includes('admin_user_permissions') ? { allowed: 1 } : null;
         }
+    };
+    stubRootModule(['models', 'admin-users', 'common.ts'], {
+        logger: createNoopLogger(),
+        defaultQueryContext: db,
+        executeQuerySingle: db.querySingle
     });
     const model = {
         ...require('../models/admin-users/permissions.ts'),

@@ -152,8 +152,8 @@ const {
 router.post('/upload/image',
     authenticateToken,
     requirePermission('files.create'),
-    uploadImage,
     logActivity('upload_image'),
+    uploadImage,
     async (req, res) => {
         try {
             if (!req.file) {

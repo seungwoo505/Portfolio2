@@ -4,6 +4,7 @@ const {
     AdminActivityLogs,
     logger
 } = require('./common');
+const { beginRequestWrite } = require('../request-timeout');
 const { buildActivityDetails } = require('./activity/details');
 const {
     getClientIp,
@@ -27,6 +28,9 @@ const getErrorStack = (error: unknown): string | undefined => (
  */
 const logActivity = (action: string): RequestHandler => {
     return (req, res, next) => {
+        // These handlers can write to the database or filesystem after authorization.
+        if (!beginRequestWrite(req, res)) return;
+
         let recorded = false;
         let jsonResponseSent = false;
         const recordSuccess = (data?: unknown) => {
@@ -70,7 +74,7 @@ const logActivity = (action: string): RequestHandler => {
                 body !== null && typeof body === 'object' && 'success' in body && body.success === true
                 && (this.statusCode < 400 || responseEnded)
             ) {
-                // 타임아웃 응답 뒤 완료된 변경도 실제 성공 결과를 기준으로 한 번 기록한다.
+                // 연결 종료 뒤 완료된 변경도 실제 성공 결과를 기준으로 한 번 기록한다.
                 recordSuccess('data' in body ? body.data : undefined);
             }
             if (responseEnded) return this;

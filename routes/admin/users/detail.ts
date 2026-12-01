@@ -249,13 +249,19 @@ const sendRouteError = (res: Response, error: UserRouteError) => (
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       '409':
+ *         description: 마지막 활성 최고 관리자를 강등하거나 비활성화할 수 없음
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  *   delete:
  *     summary: 관리자 계정 삭제
  *     tags:
  *       - Admin - Users
  *     security:
  *       - bearerAuth: []
- *     description: '필요 권한: super_admin 역할. 자신의 계정은 삭제할 수 없습니다.'
+ *     description: '필요 권한: super_admin 역할. 자신의 계정 또는 마지막 활성 최고 관리자 계정은 삭제할 수 없습니다.'
  *     parameters:
  *       - in: path
  *         name: id
@@ -303,6 +309,12 @@ const sendRouteError = (res: Response, error: UserRouteError) => (
  *               $ref: '#/components/schemas/ErrorResponse'
  *       '500':
  *         description: 서버 오류
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       '409':
+ *         description: 마지막 활성 최고 관리자를 삭제할 수 없음
  *         content:
  *           application/json:
  *             schema:
@@ -366,6 +378,9 @@ router.put('/users/:id', ...superAdminOnly, logActivity('update_admin'), async (
             data: updatedUser
         });
     } catch (error) {
+        if (error?.code === 'LAST_ACTIVE_SUPER_ADMIN') {
+            return res.status(409).json({ success: false, message: error.message });
+        }
         if (error instanceof Error && userCreateClientErrors.has(error.message)) {
             return res.status(400).json({ success: false, message: error.message });
         }
@@ -405,6 +420,9 @@ router.delete('/users/:id', ...superAdminOnly, logActivity('delete_admin'), asyn
             message: '관리자가 삭제되었습니다.'
         });
     } catch (error) {
+        if (error?.code === 'LAST_ACTIVE_SUPER_ADMIN') {
+            return res.status(409).json({ success: false, message: error.message });
+        }
         logger.error('사용자 삭제 실패', buildErrorLog(error, req, {
             userId: req.params.id
         }));

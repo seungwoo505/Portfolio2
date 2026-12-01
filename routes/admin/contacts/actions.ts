@@ -146,15 +146,13 @@ router.put('/contacts/:id/read',
                 });
             }
 
-            const existingMessage = await ContactMessages.getById(messageId);
-            if (!existingMessage) {
+            const message = await ContactMessages.markAsRead(messageId);
+            if (!message) {
                 return res.status(404).json({
                     success: false,
                     message: '메시지를 찾을 수 없습니다.'
                 });
             }
-
-            const message = await ContactMessages.markAsRead(messageId);
 
             res.json({
                 success: true,

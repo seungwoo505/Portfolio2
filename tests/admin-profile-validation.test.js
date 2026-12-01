@@ -14,9 +14,8 @@ test('admin social link create trims required strings before model call', async 
             moduleExports: {
                 create: async (payload) => {
                     createdPayloads.push(payload);
-                    return 11;
-                },
-                getById: async (id) => ({ id })
+                    return { id: 11 };
+                }
             }
         }
     ]);

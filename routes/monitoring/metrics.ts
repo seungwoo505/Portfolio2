@@ -5,6 +5,7 @@ const express = require('express');
 const {
     adminOnly,
     buildErrorLog,
+    canRespond,
     logger,
     redisCache
 } = require('./common');
@@ -126,10 +127,12 @@ router.get('/metrics', ...adminOnly, async (req: Request, res: Response) => {
 
         const db = require('../../db') as DbPool;
         const [dbResult] = await db.execute<DbHealthRow[]>('SELECT 1 as test');
+        if (!canRespond(req, res)) return;
         const dbResponseTime = Date.now() - startTime;
 
         const redisStartTime = Date.now();
         const redisConnected = await redisCache.ping();
+        if (!canRespond(req, res)) return;
         const redisResponseTime = Date.now() - redisStartTime;
 
         const metrics = {
@@ -151,6 +154,7 @@ router.get('/metrics', ...adminOnly, async (req: Request, res: Response) => {
             data: metrics
         });
     } catch (error) {
+        if (!canRespond(req, res)) return;
         logger.error('메트릭 조회 실패', buildErrorLog(error, req));
         res.status(500).json({
             success: false,

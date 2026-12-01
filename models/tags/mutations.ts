@@ -1,4 +1,5 @@
-const { executeQuery, executeQuerySingle, executeTransaction, executeConnectionQuery } = require('../db-utils');
+const { executeQuery, executeQuerySingle, executeTransaction, executeConnectionQuery, executeConnectionQuerySingle } = require('../db-utils');
+const { requireCreatedRecord } = require('../db-utils/created-record');
 const { createUniqueSlug, withSlugRetry } = require('../../utils/slug');
 const { getById } = require('./queries');
 
@@ -18,7 +19,7 @@ const createTagSlug = async ({ name, slug, id = null }) => (
     })
 );
 
-const create = async (data) => withSlugRetry('tags', async insert => {
+const create = async (data, { returnRecord = false } = {}) => withSlugRetry('tags', async insert => {
     const { name, slug, description, color = null, type = 'general' } = data;
     const finalSlug = await createTagSlug({ name, slug });
     const cleanParams = [
@@ -33,8 +34,13 @@ const create = async (data) => withSlugRetry('tags', async insert => {
         INSERT INTO tags (name, slug, description, color, type)
         VALUES (?, ?, ?, ?, ?)
     `;
-    const result = await insert(() => executeQuery(query, cleanParams));
-    return result.insertId;
+    if (!returnRecord) return (await insert(() => executeQuery(query, cleanParams))).insertId;
+
+    return await executeTransaction(async connection => {
+        const { insertId } = await insert(() => executeConnectionQuery(connection, query, cleanParams));
+        const record = await getById(insertId, executeConnectionQuerySingle.bind(null, connection));
+        return requireCreatedRecord(record);
+    });
 });
 
 const update = async (id, data) => {
@@ -77,8 +83,10 @@ const update = async (id, data) => {
     updateValues.push(id);
 
     const query = `UPDATE tags SET ${updateFields.join(', ')} WHERE id = ?`;
-    await executeQuery(query, updateValues);
-    return await getById(id);
+    return await executeTransaction(async connection => {
+        await executeConnectionQuery(connection, query, updateValues);
+        return await getById(id, executeConnectionQuerySingle.bind(null, connection));
+    });
 };
 
 const deleteTag = async (id) => {

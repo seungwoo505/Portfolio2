@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
 const bcrypt = require('bcryptjs');
-const { setImmediate: nextTurn } = require('node:timers/promises');
+const { setImmediate: nextTurn, setTimeout: delay } = require('node:timers/promises');
 const { createAdminUsersFixture, loadAuthMiddleware } = require('./helpers/admin-auth-fixture');
 const { clearRootModules, stubRootModule } = require('./helpers/module-loader');
 const { startRouterServer, waitFor } = require('./helpers/http-route-server');
@@ -20,13 +20,13 @@ const loadAuditRoutes = (fixture) => {
     const logger = new Proxy({ redact, error: (...args) => errors.push(args) }, {
         get: (target, key) => target[key] || (() => {})
     });
-    const auth = loadAuthMiddleware(fixture.AdminUsers, logger);
-    require('../models/admin-activity-logs.ts').log = async (...args) => { audit.push(args); return 1; };
     clearRootModules([
         ['routes', 'admin', 'auth', 'profile.ts'], ['routes', 'admin', 'auth', 'common.ts'],
         ['routes', 'admin', 'users', 'collection.ts'], ['routes', 'admin', 'users', 'common.ts'],
         ['middleware', 'request-timeout.ts']
     ]);
+    const auth = loadAuthMiddleware(fixture.AdminUsers, logger);
+    require('../models/admin-activity-logs.ts').log = async (...args) => { audit.push(args); return 1; };
     stubRootModule(['routes', 'admin', 'common.ts'], {
         logger, buildErrorLog: error => ({ error: error.message })
     });
@@ -43,7 +43,7 @@ const request = async (baseUrl, path, token, body, method = 'PUT') => {
 };
 
 for (const failWrite of [false, true]) {
-    test(`시간 초과 뒤 비밀번호 ${failWrite ? '변경 실패는 감사 성공으로 기록하지 않는다' : '변경 성공과 세션 회수를 정확히 한 번 감사 기록한다'}`, { timeout: 10000 }, async () => {
+    test(`비밀번호 변경이 오래 걸리면 실제 ${failWrite ? '실패를 반환하고 감사 성공을 기록하지 않는다' : '성공을 반환하고 세션 회수를 한 번 감사 기록한다'}`, { timeout: 10000 }, async () => {
         const updateReached = deferred();
         const releaseUpdate = deferred();
         const fixture = await createAdminUsersFixture({ hooks: { beforeQuery: async call => {
@@ -56,12 +56,16 @@ for (const failWrite of [false, true]) {
         const current = await fixture.AdminUsers.login('admin', 'correct-password', '127.0.0.1', 'audit-test');
         await fixture.AdminUsers.login('admin', 'correct-password', '127.0.0.1', 'audit-test');
         const originalHash = fixture.adminUser.password_hash;
-        const { audit, errors } = loadAuditRoutes(fixture);
         const beforeReleases = fixture.transactionCalls.filter(call => call.event === 'release').length;
         const previousTimeout = process.env.REQUEST_TIMEOUT;
-        process.env.REQUEST_TIMEOUT = '30';
+        process.env.REQUEST_TIMEOUT = '500';
         let timeoutMiddleware;
-        try { timeoutMiddleware = require('../middleware/request-timeout.ts').requestTimeoutMiddleware; }
+        let audit;
+        let errors;
+        try {
+            ({ audit, errors } = loadAuditRoutes(fixture));
+            timeoutMiddleware = require('../middleware/request-timeout.ts').requestTimeoutMiddleware;
+        }
         finally {
             if (previousTimeout === undefined) delete process.env.REQUEST_TIMEOUT;
             else process.env.REQUEST_TIMEOUT = previousTimeout;
@@ -77,12 +81,21 @@ for (const failWrite of [false, true]) {
             const responsePromise = request(server.baseUrl, '/admin/password', current.token, {
                 oldPassword: 'correct-password', newPassword: 'NewStrongPass123'
             });
-            await updateReached.promise;
-            const response = await responsePromise;
-            assert.equal(response.status, 408);
+            await Promise.race([
+                updateReached.promise,
+                responsePromise.then(response => { throw new Error(`저장 전 응답: ${response.status}`); })
+            ]);
+            const earlyStatus = await Promise.race([
+                responsePromise.then(response => response.status),
+                delay(550, null)
+            ]);
+            assert.equal(earlyStatus, null, '저장 결과가 나오기 전에 응답하면 안 된다');
             assert.equal(fixture.adminUser.password_hash, originalHash);
             assert.equal(audit.length, 0);
             releaseUpdate.resolve();
+            const response = await responsePromise;
+            assert.equal(response.status, failWrite ? 500 : 200);
+            assert.equal(response.body.success, !failWrite);
             await waitFor(() => fixture.transactionCalls.filter(call => call.event === 'release').length > beforeReleases, 2000);
             await nextTurn();
             await nextTurn();
@@ -95,7 +108,7 @@ for (const failWrite of [false, true]) {
                 assert.equal(audit[0][4].includes('NewStrongPass123'), false);
                 assert.equal(errors.length, 0);
             }
-            assert.deepEqual(handlerErrors, [], '완료된 응답에 다시 쓰지 않아야 한다');
+            assert.deepEqual(handlerErrors, []);
         } finally {
             releaseUpdate.resolve();
             await server.close();
@@ -103,15 +116,50 @@ for (const failWrite of [false, true]) {
     });
 }
 
+test('관리자 요청이 변경 작업에 도달하기 전에 만료되면 저장을 시작하지 않는다', { timeout: 6000 }, async () => {
+    const entered = deferred();
+    const release = deferred();
+    const fixture = await createAdminUsersFixture();
+    const previousTimeout = process.env.REQUEST_TIMEOUT;
+    process.env.REQUEST_TIMEOUT = '200';
+    let auth;
+    let timeoutMiddleware;
+    try {
+        ({ auth } = loadAuditRoutes(fixture));
+        timeoutMiddleware = require('../middleware/request-timeout.ts').requestTimeoutMiddleware;
+    } finally {
+        if (previousTimeout === undefined) delete process.env.REQUEST_TIMEOUT;
+        else process.env.REQUEST_TIMEOUT = previousTimeout;
+    }
+    let writes = 0;
+    const app = express();
+    app.use(timeoutMiddleware);
+    app.put('/admin/settings', async (_req, _res, next) => {
+        entered.resolve();
+        await release.promise;
+        next();
+    }, auth.logActivity('update_settings'), () => { writes += 1; });
+    const server = await startRouterServer(app);
+    try {
+        const response = fetch(`${server.baseUrl}/admin/settings`, { method: 'PUT' });
+        await entered.promise;
+        assert.equal((await response).status, 408);
+        release.resolve();
+        await nextTurn();
+        assert.equal(writes, 0);
+    } finally {
+        release.resolve();
+        await server.close();
+    }
+});
+
 for (const suppliedId of [undefined, 999]) {
     test(`관리자 생성 감사 대상은 ${suppliedId === undefined ? '본문 ID가 없어도' : '본문에 다른 ID가 있어도'} 서버의 생성 ID를 사용한다`, async () => {
         const fixture = await createAdminUsersFixture();
         const login = await fixture.AdminUsers.login('admin', 'correct-password', '127.0.0.1', 'audit-test');
-        const getById = fixture.AdminUsers.getById.bind(fixture.AdminUsers);
         // 생성 저장/조회만 DB 경계로 대체하고 인증, payload, 감사 미들웨어는 실제 코드이다.
-        fixture.AdminUsers.create = async () => 2;
-        fixture.AdminUsers.getById = async id => Number(id) === 2
-            ? { id: 2, username: 'newadmin', role: 'admin' } : getById(id);
+        fixture.AdminUsers.create = async (_payload, { returnRecord } = {}) => returnRecord
+            ? { id: 2, username: 'newadmin', role: 'admin' } : 2;
         const { audit } = loadAuditRoutes(fixture);
         const app = express();
         app.use(express.json());

@@ -1,19 +1,35 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
+const express = require('express');
+const { setTimeout: delay } = require('node:timers/promises');
 const { clearRootModules, stubRootModule } = require('./helpers/module-loader');
 const { loadPublicRoute } = require('./helpers/public-route-loader');
 const { createCacheStub } = require('./helpers/cache-stub');
 const { requestJson, startRouterServer, postJson } = require('./helpers/http-route-server');
 
+const deferred = () => {
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    return { promise, resolve };
+};
+
 // 별도 모델 인스턴스와 커넥션들이 하나의 DB 서버 잠금 및 저장소를 공유한다.
-const createDatabase = ({ recent = 2, lockResult = 1, failInsert = false, failRelease = false } = {}) => {
+const createDatabase = ({ recent = 2, lockResult = 1, failInsert = false, failRelease = false, onInsert, onCommit } = {}) => {
     const counts = new Map([['127.0.0.1', recent]]);
     const locks = new Map();
     const calls = [];
     const connections = [];
     const inserts = [];
+    const insertTimes = [];
+    let now = 0;
     let shouldFailInsert = failInsert;
+    let nextId = 1;
+    const persist = params => {
+        inserts.push(params);
+        insertTimes.push(now);
+        counts.set(params[4], (counts.get(params[4]) || 0) + 1);
+    };
     const run = async (connection, query, params = []) => {
         const sql = query.replace(/\s+/g, ' ').trim().toLowerCase();
         calls.push({ sql, params, connection });
@@ -40,11 +56,20 @@ const createDatabase = ({ recent = 2, lockResult = 1, failInsert = false, failRe
             await new Promise(resolve => setTimeout(resolve, 25));
             return [[{ total }]];
         }
+        if (sql.startsWith('select id from contact_messages') && sql.includes('binary email')) {
+            assert.ok(connection.pending, 'Check duplicates inside the contact transaction');
+            assert.ok([...locks.values()].some(lock => lock.owner === connection), 'Check duplicates while holding the IP lock');
+            const [ip, email, message, agent, seconds] = params;
+            const index = inserts.findIndex((row, index) => row[4] === ip && row[1] === email && row[3] === message
+                && (row[5] || '') === agent && insertTimes[index] > now - seconds);
+            return [index < 0 ? [] : [{ id: index + 1 }]];
+        }
         if (sql.startsWith('insert into contact_messages')) {
             if (shouldFailInsert) { shouldFailInsert = false; throw new Error('저장 실패'); }
-            inserts.push(params);
-            counts.set(params[4], (counts.get(params[4]) || 0) + 1);
-            return [{ insertId: inserts.length }];
+            await onInsert?.();
+            if (connection?.pending) connection.pending.push(params);
+            else persist(params);
+            return [{ insertId: nextId++ }];
         }
         throw new Error(`예상하지 못한 쿼리: ${sql}`);
     };
@@ -52,6 +77,13 @@ const createDatabase = ({ recent = 2, lockResult = 1, failInsert = false, failRe
         const connection = {
             released: false, destroyed: false,
             execute: (query, params) => run(connection, query, params),
+            async beginTransaction() { this.pending = []; },
+            async commit() {
+                await onCommit?.();
+                for (const row of this.pending) persist(row);
+                this.pending = null;
+            },
+            async rollback() { this.pending = null; },
             release() { this.released = true; },
             destroy() {
                 this.destroyed = true;
@@ -77,10 +109,124 @@ const createDatabase = ({ recent = 2, lockResult = 1, failInsert = false, failRe
         });
         return require('../models/contact-messages.ts');
     };
-    return { makeModel, counts, calls, connections, inserts, locks };
+    return { makeModel, counts, calls, connections, inserts, locks, advance: seconds => { now += seconds; } };
 };
 const body = { name: '방문자', email: 'test@example.com', message: '문의 내용입니다.' };
 const makeRouter = database => loadPublicRoute({ ContactMessages: database.makeModel(), CacheUtils: createCacheStub() });
+
+test('independent workers reject concurrent normalized duplicates against the same DB', async () => {
+    const database = createDatabase({ recent: 0 });
+    const first = await startRouterServer(makeRouter(database), { json: true });
+    const second = await startRouterServer(makeRouter(database), { json: true });
+    const submit = async (server, payload, userAgent = 'audit-browser') => fetch(server.baseUrl + '/contact', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': userAgent },
+        body: JSON.stringify(payload)
+    }).then(response => response.status);
+    try {
+        const results = await Promise.all([
+            submit(first, body),
+            submit(second, { ...body, email: ' TEST@EXAMPLE.COM ', message: '  ' + body.message + '  ', subject: 'ignored' })
+        ]);
+        assert.deepEqual(results.sort(), [201, 409]);
+        assert.equal(database.inserts.length, 1);
+        assert.equal(await submit(second, body, 'another-browser'), 201);
+        database.advance(100000);
+        const third = await startRouterServer(makeRouter(database), { json: true });
+        try {
+            assert.equal(await submit(third, body), 201);
+        } finally {
+            await third.close();
+        }
+    } finally {
+        await first.close();
+        await second.close();
+    }
+});
+
+const createContactDeadlineFixture = (database, timeout) => {
+    const ContactMessages = database.makeModel();
+    const settled = deferred();
+    const createWithRateLimit = ContactMessages.createWithRateLimit;
+    ContactMessages.createWithRateLimit = async (...args) => {
+        try { return await createWithRateLimit(...args); }
+        finally { settled.resolve(); }
+    };
+    const cache = createCacheStub();
+    const previousTimeout = process.env.REQUEST_TIMEOUT;
+    process.env.REQUEST_TIMEOUT = String(timeout);
+    clearRootModules([['middleware', 'request-timeout.ts']]);
+    let router;
+    const lateResponses = [];
+    try {
+        router = loadPublicRoute({ ContactMessages, CacheUtils: cache });
+        const { requestTimeoutMiddleware } = require('../middleware/request-timeout.ts');
+        const app = express.Router();
+        app.use((_req, res, next) => {
+            const setHeader = res.setHeader;
+            res.setHeader = function (...args) {
+                if (res.headersSent) lateResponses.push(args[0]);
+                return setHeader.apply(this, args);
+            };
+            next();
+        });
+        app.use(requestTimeoutMiddleware, router);
+        app.use((error, _req, _res, _next) => { lateResponses.push(error); });
+        return { app, router, settled: settled.promise, lateResponses };
+    } finally {
+        if (previousTimeout === undefined) delete process.env.REQUEST_TIMEOUT;
+        else process.env.REQUEST_TIMEOUT = previousTimeout;
+    }
+};
+
+test('INSERT 대기 중 408을 반환한 문의는 롤백하고 중복 접수 예약을 해제한다', { timeout: 5000 }, async () => {
+    const reached = deferred();
+    const resume = deferred();
+    const database = createDatabase({ recent: 0, onInsert: async () => {
+        reached.resolve();
+        await resume.promise;
+    } });
+    const fixture = createContactDeadlineFixture(database, 250);
+    const server = await startRouterServer(fixture.app, { json: true });
+    try {
+        const pending = postJson(server.baseUrl, '/contact', body);
+        await reached.promise;
+        assert.equal((await pending).status, 408);
+        resume.resolve();
+        await fixture.settled;
+        assert.equal(database.inserts.length, 0);
+        assert.deepEqual(fixture.lateResponses, []);
+        assert.equal((await requestJson(fixture.router, '/contact', { method: 'POST', body })).status, 201);
+        assert.equal(database.inserts.length, 1);
+    } finally {
+        resume.resolve();
+        await server.close();
+    }
+});
+
+test('제한 시간 전에 시작한 COMMIT은 시간이 지나도 저장 결과를 응답한다', { timeout: 5000 }, async () => {
+    const reached = deferred();
+    const resume = deferred();
+    const timeout = 250;
+    const database = createDatabase({ recent: 0, onCommit: async () => {
+        reached.resolve();
+        await resume.promise;
+    } });
+    const fixture = createContactDeadlineFixture(database, timeout);
+    const server = await startRouterServer(fixture.app, { json: true });
+    try {
+        const pending = postJson(server.baseUrl, '/contact', body);
+        const first = await Promise.race([reached.promise, pending]);
+        assert.equal(first, undefined, '문의 저장은 명시적으로 커밋해야 한다');
+        await delay(timeout + 25);
+        resume.resolve();
+        assert.equal((await pending).status, 201);
+        assert.equal(database.inserts.length, 1);
+        assert.deepEqual(fixture.lateResponses, []);
+    } finally {
+        resume.resolve();
+        await server.close();
+    }
+});
 
 test('서로 다른 서버 인스턴스의 동시 문의도 IP 한도를 초과하지 않는다', { timeout: 5000 }, async () => {
     const database = createDatabase();
@@ -102,23 +248,29 @@ test('서로 다른 서버 인스턴스의 동시 문의도 IP 한도를 초과�
     }
 });
 
-test('User-Agent 없는 문의도 SQL NULL로 저장하고 201을 반환한다', async () => {
+test('User-Agent 없는 문의는 NULL로 저장되고 다른 서버에서도 중복으로 처리된다', async () => {
     const database = createDatabase({ recent: 0 });
-    const server = await startRouterServer(makeRouter(database), { json: true });
-    try {
-        const result = await new Promise((resolve, reject) => {
-            const request = http.request(`${server.baseUrl}/contact`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }
-            }, response => {
-                response.resume();
-                response.on('end', () => resolve(response.statusCode));
-            });
-            request.on('error', reject);
-            request.end(JSON.stringify(body));
+    const first = await startRouterServer(makeRouter(database), { json: true });
+    const second = await startRouterServer(makeRouter(database), { json: true });
+    const submit = server => new Promise((resolve, reject) => {
+        const request = http.request(server.baseUrl + '/contact', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }
+        }, response => {
+            response.resume();
+            response.on('end', () => resolve(response.statusCode));
         });
-        assert.equal(result, 201);
+        request.on('error', reject);
+        request.end(JSON.stringify(body));
+    });
+    try {
+        assert.equal(await submit(first), 201);
         assert.equal(database.inserts[0][5], null);
-    } finally { await server.close(); }
+        assert.equal(await submit(second), 409);
+        assert.equal(database.inserts.length, 1);
+    } finally {
+        await first.close();
+        await second.close();
+    }
 });
 
 test('저장 실패 후 잠금과 중복 접수 예약을 해제하여 다시 접수할 수 있다', async () => {

@@ -28,9 +28,8 @@ test('admin project create trims required strings before model call', async () =
         moduleExports: {
             create: async (payload) => {
                 createdPayloads.push(payload);
-                return 3;
-            },
-            getById: async (id) => ({ id })
+                return { id: 3 };
+            }
         }
     }]);
 
@@ -56,9 +55,8 @@ test('admin project create accepts block content text without explicit descripti
         moduleExports: {
             create: async (payload) => {
                 createdPayloads.push(payload);
-                return 4;
-            },
-            getById: async (id) => ({ id })
+                return { id: 4 };
+            }
         }
     }]);
 

@@ -75,6 +75,9 @@ const upload = multer({
 
 const sendUploadError = (res: Response, error: UploadError) => {
     if (error instanceof multer.MulterError) {
+        if (error.code === 'LIMIT_UNEXPECTED_FILE') {
+            return sendError(res, 400, 'Unexpected field');
+        }
         const sizeLimitExceeded = error.code === 'LIMIT_FILE_SIZE';
         return sendError(res, sizeLimitExceeded ? 413 : 400, sizeLimitExceeded
             ? `이미지 파일 크기는 ${Math.floor(uploadMaxFileSize / 1024 / 1024)}MB를 초과할 수 없습니다.`

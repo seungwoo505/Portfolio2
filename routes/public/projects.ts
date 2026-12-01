@@ -3,21 +3,20 @@ import type { Request, Response, Router } from 'express';
 const express = require('express');
 const Projects = require('../../models/projects');
 const { isValidSlug } = require('../../utils/slug');
+const { sendSuccess } = require('../../utils/api-response');
 const {
-    CacheUtils,
     badRequest,
     buildPaginationMeta,
     buildProjectFilters,
-    cacheKey,
     fail,
     incrementViewOnce,
-    loadCachedPaginatedResource,
-    loadCachedSlugResource,
+    loadPaginatedResource,
     notFound,
-    ok
+    preventContentCaching
 } = require('./common');
 
 const router: Router = express.Router();
+router.use('/projects', preventContentCaching);
 
 /**
  * @swagger
@@ -497,14 +496,12 @@ router.get('/projects', async (req: Request, res: Response) => {
         if (filters.error) {
             return badRequest(res, filters.error);
         }
-        const data = await loadCachedPaginatedResource({
-            cachePrefix: 'projects',
-            filters,
+        const data = await loadPaginatedResource({
             loadItems: () => Projects.getWithFilters(filters),
             loadTotal: () => Projects.getCountWithFilters(filters)
         });
 
-        return ok(res, data.items, {
+        return sendSuccess(res, data.items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
     } catch (error) {
@@ -513,7 +510,6 @@ router.get('/projects', async (req: Request, res: Response) => {
 });
 
 router.post('/projects/:slug/view', async (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store');
     try {
         const { slug } = req.params;
         if (!isValidSlug(slug)) {
@@ -525,11 +521,7 @@ router.post('/projects/:slug/view', async (req: Request, res: Response) => {
             slug,
             req,
             loadTarget: () => Projects.getPublishedViewTarget(slug),
-            increment: (id: number) => Projects.incrementView(id),
-            invalidate: () => {
-                CacheUtils.del(cacheKey('project', 'slug', slug));
-                CacheUtils.delPattern('projects:public:');
-            }
+            increment: (id: number) => Projects.incrementView(id)
         });
         if (!result) return notFound(res, '프로젝트를 찾을 수 없습니다.');
 
@@ -550,17 +542,13 @@ router.get('/projects/:slug', async (req: Request, res: Response) => {
             return badRequest(res, '유효한 slug가 필요합니다.');
         }
 
-        const data = await loadCachedSlugResource({
-            cachePrefix: 'project',
-            slug,
-            loadResource: () => Projects.getBySlug(slug)
-        });
+        const data = await Projects.getBySlug(slug);
 
         if (!data || !data.is_published) {
             return notFound(res, '프로젝트를 찾을 수 없습니다.');
         }
 
-        return ok(res, data);
+        return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '프로젝트 정보를 가져오는데 실패했습니다.');
     }

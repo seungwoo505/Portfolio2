@@ -1,7 +1,70 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const express = require('express');
+const { setImmediate: nextTurn } = require('node:timers/promises');
 const { createRedisMonitoringFixture, deferred } = require('./helpers/redis-monitoring-fixture');
 const { startRouterServer, requestJson, readJsonResponse } = require('./helpers/http-route-server');
+
+test('a missing optional Redis socket does not retry inside cold requests', async () => {
+    const fixture = createRedisMonitoringFixture({ connect: async (_attempt, client) => {
+        assert.equal(client.reconnectStrategy(0, { code: 'ENOENT' }), false);
+        throw Object.assign(new Error('No socket'), { code: 'ENOENT' });
+    } });
+    try {
+        const client = fixture.redisCache.createClient();
+        assert.equal(client.reconnectStrategy(0, { code: 'ENOENT' }), false);
+        const metrics = await requestJson(fixture.router, '/metrics');
+        assert.equal(metrics.status, 200);
+        assert.equal(metrics.body.data.redis.connected, false);
+        const dashboard = await requestJson(fixture.router, '/dashboard');
+        assert.equal(dashboard.status, 200);
+        assert.equal(dashboard.body.data.cache.redis.connected, false);
+        assert.equal(fixture.calls.connect, 1);
+    } finally { await fixture.close(); }
+});
+
+for (const [route, operation] of [['/metrics', 'ping'], ['/dashboard', 'getStats']]) {
+    test(route + ' never writes twice when the request expires before Redis settles', async () => {
+        const started = deferred();
+        const gate = deferred();
+        const settled = deferred();
+        const fixture = createRedisMonitoringFixture({ connect: () => {
+            started.resolve();
+            return gate.promise;
+        } });
+        const method = fixture.redisCache[operation].bind(fixture.redisCache);
+        fixture.redisCache[operation] = async () => {
+            try { return await method(); } finally { settled.resolve(); }
+        };
+        const router = express.Router();
+        const lateWrites = [];
+        router.use((_req, res, next) => {
+            const json = res.json;
+            res.json = body => {
+                if (res.headersSent) lateWrites.push(body);
+                return json.call(res, body);
+            };
+            void started.promise.then(() => res.status(408).json({ success: false }));
+            next();
+        });
+        router.use(fixture.router);
+        router.use((error, _req, _res, _next) => { lateWrites.push(error); });
+        const server = await startRouterServer(router);
+        try {
+            const result = await fetch(server.baseUrl + route);
+            assert.equal(result.status, 408);
+            await result.text();
+            gate.resolve();
+            await settled.promise;
+            await nextTurn();
+            assert.deepEqual(lateWrites, []);
+        } finally {
+            gate.resolve();
+            await server.close();
+            await fixture.close();
+        }
+    });
+}
 
 for (const { name, value } of [
     { name: '일반 문자열', value: 'hello' },

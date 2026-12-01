@@ -46,8 +46,9 @@ const appendProjectFilterConditions = (normalizedFilters) => {
     }
 
     if (normalizedFilters.featured !== null) {
-        whereConditions.push('p.is_featured = ?');
-        queryParams.push(normalizedFilters.featured ? 1 : 0);
+        const { featured } = normalizedFilters;
+        whereConditions.push(featured ? 'p.is_featured = ?' : '(p.is_featured = ? OR p.is_featured IS NULL)');
+        queryParams.push(featured ? 1 : 0);
     }
 
     if (normalizedFilters.tags.length > 0) {

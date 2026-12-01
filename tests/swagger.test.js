@@ -120,8 +120,10 @@ test('로그인 응답 문서는 실제 data 래핑과 토큰·권한 목록을 
     const spec = await SwaggerParser.dereference(getSpec(), { resolve: { external: false } });
     const { loadAuthRoute, requestJson } = require('./helpers/admin-auth-route-loader');
     const router = loadAuthRoute({ AdminUsers: {
-        login: async () => ({ token: 'test-access', refreshToken: 'test-refresh', user: { id: 1, username: 'admin', role: 'admin' } }),
-        getUserPermissions: async () => [{ name: 'dashboard.read', resource: 'dashboard', action: 'read', description: '조회' }]
+        login: async () => ({
+            token: 'test-access', refreshToken: 'test-refresh', user: { id: 1, username: 'admin', role: 'admin' },
+            permissions: [{ name: 'dashboard.read', resource: 'dashboard', action: 'read', description: '조회' }]
+        })
     } });
     const result = await requestJson(router, '/login', { method: 'POST', body: { username: 'admin', password: 'test-password' } });
     assert.equal(result.status, 200);
@@ -149,9 +151,24 @@ test('공개 목록의 실제 페이징·nullable 응답이 문서 스키마와 
     } });
     const result = await requestJson(router, '/projects?page=1&limit=1');
     assert.equal(result.status, 200);
-    assert.equal(result.body.pagination.total, '1');
+    assert.equal(result.body.pagination.total, 1);
     assert.ok(Array.isArray(result.body.data));
     assertResponseMatches(spec, '/public/projects', 'get', result);
+});
+
+test('공개 및 관리자 목록 문서는 전체 개수를 정수로 표시하고 로그 페이지 별칭을 유지한다', () => {
+    const spec = getSpec();
+    assert.equal(spec.components.schemas.PaginationMeta.properties.total.type, 'integer');
+
+    const logsSchema = spec.paths['/admin/logs'].get.responses['200'].content['application/json'].schema;
+    const { properties } = logsSchema.allOf.find(part => part.properties?.pagination).properties.pagination;
+    assert.deepEqual(Object.fromEntries(Object.entries(properties).map(([key, value]) => [key, value.type])), {
+        page: 'integer',
+        limit: 'integer',
+        total: 'integer',
+        pages: 'integer',
+        totalPages: 'integer'
+    });
 });
 
 test('문서화한 문의 입력과 실제 201 응답이 서로 일치한다', async () => {

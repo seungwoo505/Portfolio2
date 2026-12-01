@@ -21,8 +21,8 @@ const getByType = async (type) => {
     return mapExperienceList(results);
 };
 
-const getById = async (id) => {
-    const result = await executeQuerySingle('SELECT * FROM experiences WHERE id = ?', [id]);
+const getById = async (id, querySingle = executeQuerySingle) => {
+    const result = await querySingle('SELECT * FROM experiences WHERE id = ?', [id]);
     return mapExperience(result);
 };
 

@@ -34,9 +34,8 @@ test('admin blog create accepts block content text without legacy markdown', asy
         moduleExports: {
             create: async (payload) => {
                 createPayload = payload;
-                return 1;
-            },
-            getById: async () => ({ id: 1 })
+                return { id: 1 };
+            }
         }
     }]);
 

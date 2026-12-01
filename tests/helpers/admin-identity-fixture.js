@@ -73,6 +73,8 @@ const createAdminIdentityFixture = async ({ hooks = {} } = {}) => {
                 ) && (!sql.includes('id <> ?') || user.id !== Number(params[4])));
             } else if (sql.includes('username = ? or email = ?')) {
                 result = rows.filter(user => equal(user.username, params[0]) || equal(user.email, params[1]));
+            } else if (sql.includes("role = 'super_admin'")) {
+                result = rows.filter(user => user.id !== Number(params[0]) && user.role === 'super_admin' && user.is_active);
             } else {
                 throw new Error(`지원하지 않는 관리자 조회: ${sql}`);
             }
@@ -94,6 +96,10 @@ const createAdminIdentityFixture = async ({ hooks = {} } = {}) => {
             result = { affectedRows: user ? 1 : 0 };
         } else if (sql.startsWith('update admin_sessions')) {
             result = { affectedRows: 0 };
+        } else if (sql.startsWith('delete from admin_users')) {
+            const index = rows.findIndex(user => user.id === Number(params[0]));
+            if (index >= 0) rows.splice(index, 1);
+            result = { affectedRows: index >= 0 ? 1 : 0 };
         } else {
             throw new Error(`지원하지 않는 SQL: ${sql}`);
         }

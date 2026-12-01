@@ -1,4 +1,5 @@
-const { executeQuery } = require('../db-utils');
+const { executeConnectionQuery, executeConnectionQuerySingle, executeQuery, executeTransaction } = require('../db-utils');
+const { requireCreatedRecord } = require('../db-utils/created-record');
 const { getById } = require('./queries');
 
 const create = async (data) => {
@@ -7,8 +8,11 @@ const create = async (data) => {
         INSERT INTO interests (title, description, icon, category, display_order, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, NOW(), NOW())
     `;
-    const result = await executeQuery(query, [title, description, icon, category, display_order]);
-    return await getById(result.insertId);
+    return await executeTransaction(async connection => {
+        const { insertId } = await executeConnectionQuery(connection, query, [title, description, icon, category, display_order]);
+        const record = await getById(insertId, executeConnectionQuerySingle.bind(null, connection));
+        return requireCreatedRecord(record);
+    });
 };
 
 const update = async (id, data) => {
@@ -37,8 +41,10 @@ const update = async (id, data) => {
     updateValues.push(id);
 
     const query = `UPDATE interests SET ${updateFields.join(', ')} WHERE id = ?`;
-    await executeQuery(query, updateValues);
-    return await getById(id);
+    return await executeTransaction(async connection => {
+        await executeConnectionQuery(connection, query, updateValues);
+        return await getById(id, executeConnectionQuerySingle.bind(null, connection));
+    });
 };
 
 const deleteInterest = async (id) => {

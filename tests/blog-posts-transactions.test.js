@@ -95,3 +95,12 @@ test('BlogPosts.getWithFilters normalizes array query values', async () => {
     assert.equal(listQuery.sql.includes('order by bp.is_featured desc, bp.title asc'), true);
     assert.deepEqual(listQuery.params, [1, 'backend', '%node%', '%node%', '%node%', '%node%', 10, 0]);
 });
+test('글 업데이트 응답용 조회 실패는 쓰기와 같은 트랜잭션에서 발생한다', async () => {
+    const fixture = createModelFixture(['models', 'blog-posts.ts'], { execute: async sql => {
+        if (sql.includes('SELECT * FROM blog_posts WHERE id')) throw new Error('response read failed');
+        return { affectedRows: 1 };
+    } });
+    await assert.rejects(fixture.model.update(10, { title: '수정' }), /response read failed/);
+    assert.equal(fixture.operations.some(({ sql }) => sql.startsWith('select * from blog_posts where id')), true);
+    assert.equal(fixture.operations.some(({ sql }) => sql.startsWith('pool-single:select * from blog_posts')), false);
+});

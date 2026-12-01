@@ -1,11 +1,12 @@
 // DB 서버 잠금으로 여러 PM2 프로세스의 스킬 쓰기와 카테고리 삭제를 직렬화한다.
 const WRITE_LOCK_NAME = 'portfolio:skills:featured-display-order';
 
-const withSkillWriteLock = async (callback) => {
+const withSkillWriteLock = async (callback, { transactional = false } = {}) => {
     const db = require('../../db');
     const connection = await db.getConnection();
     let acquired = false;
     let reusable = false;
+    let rollbackFailed = false;
     try {
         const [rows] = await connection.execute('SELECT GET_LOCK(?, 5) AS acquired', [WRITE_LOCK_NAME]);
         const result = rows[0]?.acquired == null ? null : Number(rows[0].acquired);
@@ -15,10 +16,23 @@ const withSkillWriteLock = async (callback) => {
             throw new Error('기술 스택 저장 잠금을 획득하지 못했습니다.');
         }
 
-        // 검사와 자동 커밋되는 쓰기를 같은 커넥션에서 끝낸 뒤 잠금을 해제한다.
-        return await callback(connection);
+        if (!transactional) return await callback(connection);
+
+        try {
+            await connection.beginTransaction();
+            const result = await callback(connection);
+            await connection.commit();
+            return result;
+        } catch (error) {
+            try {
+                await connection.rollback();
+            } catch {
+                rollbackFailed = true;
+            }
+            throw error;
+        }
     } finally {
-        if (acquired) {
+        if (acquired && !rollbackFailed) {
             try {
                 const [rows] = await connection.execute('SELECT RELEASE_LOCK(?) AS released', [WRITE_LOCK_NAME]);
                 reusable = Number(rows[0]?.released) === 1;
@@ -26,7 +40,7 @@ const withSkillWriteLock = async (callback) => {
                 reusable = false;
             }
         }
-        // 획득/해제 응답이 유실된 연결은 폐기하여 잠금을 풀에 남기지 않는다.
+        // 잠금 또는 롤백 상태를 확인할 수 없는 연결은 폐기한다.
         if (reusable) connection.release();
         else connection.destroy();
     }

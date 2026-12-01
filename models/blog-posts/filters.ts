@@ -44,8 +44,9 @@ const appendBlogFilterConditions = (normalizedFilters) => {
     }
 
     if (normalizedFilters.featured !== null) {
-        whereConditions.push('bp.is_featured = ?');
-        queryParams.push(normalizedFilters.featured ? 1 : 0);
+        const { featured } = normalizedFilters;
+        whereConditions.push(featured ? 'bp.is_featured = ?' : '(bp.is_featured = ? OR bp.is_featured IS NULL)');
+        queryParams.push(featured ? 1 : 0);
     }
 
     if (normalizedFilters.tags.length > 0) {

@@ -218,9 +218,7 @@ router.post('/users', ...superAdminOnly, logActivity('create_admin'), async (req
             });
         }
 
-        const id = await AdminUsers.create(payload);
-
-        const newUser = await AdminUsers.getById(id);
+        const newUser = await AdminUsers.create(payload, { returnRecord: true });
 
         res.status(201).json({
             success: true,

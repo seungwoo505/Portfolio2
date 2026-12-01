@@ -7,6 +7,7 @@ const {
 } = require('./common');
 const { normalizeTagNames } = require('../../utils/tag-names');
 const { withSlugRetry } = require('../../utils/slug');
+const { requireCreatedRecord } = require('../db-utils/created-record');
 
 const serializeContentJson = (value) => {
     if (value === undefined || value === null || value === '') {
@@ -24,9 +25,9 @@ module.exports = {
     /**
      * @description 새 프로젝트를 생성하고 생성된 ID를 반환한다.
      * @param {Object} data 프로젝트 데이터
-     * @returns {Promise<number>} 신규 프로젝트 ID
+     * @returns {Promise<number|object>} 신규 프로젝트 ID 또는 요청한 전체 레코드
      */
-    async create(data) {
+    async create(data, { returnRecord = false } = {}) {
         const normalizedTags = normalizeTagNames(data.tags);
         const { title, slug: providedSlug, description, detailed_description, content, content_json, content_html, content_text, excerpt, meta_description, thumbnail_image, featured_image, demo_url, project_url, github_url, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order, meta_keywords, tags } = data;
         const finalDemoUrl = demo_url || project_url;
@@ -80,7 +81,7 @@ module.exports = {
                 await this.updateTags(projectId, normalizedTags, db);
             }
 
-            return projectId;
+            return returnRecord ? requireCreatedRecord(await this.getById(projectId, db)) : projectId;
         }));
     },
 
@@ -97,7 +98,7 @@ module.exports = {
             ? demo_url
             : (hasOwn(data, 'project_url') ? project_url : undefined);
 
-        await executeTransaction(async (connection) => {
+        return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
             let slug = null;
 
@@ -160,9 +161,8 @@ module.exports = {
             if (hasOwn(data, 'tags')) {
                 await this.updateTags(id, normalizedTags, db);
             }
+            return await this.getById(id, db);
         });
-
-        return await this.getById(id);
     },
 
     /**

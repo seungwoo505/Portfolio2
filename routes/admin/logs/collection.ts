@@ -1,7 +1,7 @@
 const express = require('express');
 const ActivityLogs = require('../../../models/activity-logs');
 const { authenticateToken, requirePermission } = require('../../../middleware/auth');
-const { parsePagination } = require('../../../utils/pagination');
+const { buildPaginationMeta, parsePagination } = require('../../../utils/pagination');
 const { logger, buildErrorLog } = require('../common');
 const { normalizeLogFilters } = require('./filters');
 
@@ -128,9 +128,8 @@ const router = express.Router();
  *                         limit:
  *                           type: integer
  *                         total:
- *                           oneOf:
- *                             - type: integer
- *                             - type: string
+ *                           type: integer
+ *                           minimum: 0
  *                         pages:
  *                           type: integer
  *                           description: totalPages와 같은 값
@@ -172,18 +171,12 @@ router.get('/logs',
             };
             const logs = await ActivityLogs.findWithFilters(filters);
             const total = await ActivityLogs.countWithFilters(filters);
-            const pages = Math.ceil(total / pagination.limit);
+            const meta = buildPaginationMeta(pagination, total);
 
             res.json({
                 success: true,
                 data: logs,
-                pagination: {
-                    page: pagination.page,
-                    limit: pagination.limit,
-                    total,
-                    pages,
-                    totalPages: pages
-                }
+                pagination: { ...meta, pages: meta.totalPages }
             });
 
         } catch (error) {

@@ -10,9 +10,8 @@ test('admin user create trims and validates payload before model call', async ()
     const router = loadUsersRoute({
         create: async (payload) => {
             createdPayloads.push(payload);
-            return 2;
-        },
-        getById: async (id) => ({ id })
+            return { id: 2 };
+        }
     });
 
     const { status } = await requestJson(router, '/users', {

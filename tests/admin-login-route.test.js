@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { AuthenticationError } = require('../utils/authentication-error.ts');
 const {
     loadAuthRoute,
     requestJson
@@ -33,7 +34,7 @@ test('admin login returns a generic failure message', async () => {
     const router = loadAuthRoute({
         AdminUsers: {
             login: async () => {
-                throw new Error('사용자를 찾을 수 없습니다.');
+                throw new AuthenticationError('사용자를 찾을 수 없습니다.');
             }
         },
         AdminActivityLogs: {
@@ -65,11 +66,9 @@ test('admin login succeeds even when activity logging fails', async () => {
                     username: 'admin'
                 },
                 token: 'access-token',
-                refreshToken: 'refresh-token'
-            }),
-            getUserPermissions: async () => [
-                { name: 'dashboard.read', resource: 'dashboard', action: 'read' }
-            ]
+                refreshToken: 'refresh-token',
+                permissions: [{ name: 'dashboard.read', resource: 'dashboard', action: 'read' }]
+            })
         },
         AdminActivityLogs: {
             log: async () => {
@@ -98,7 +97,7 @@ test('admin login failure still returns 401 when activity logging fails', async 
     const router = loadAuthRoute({
         AdminUsers: {
             login: async () => {
-                throw new Error('비밀번호가 올바르지 않습니다.');
+                throw new AuthenticationError('비밀번호가 올바르지 않습니다.');
             }
         },
         AdminActivityLogs: {

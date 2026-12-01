@@ -255,8 +255,7 @@ router.post('/tags', authenticateToken, requirePermission('tags.create'), logAct
         }
 
         const { name, slug, description, color, type } = body;
-        const id = await Tags.create({ name, slug, description, color, type });
-        const created = await Tags.getById(id);
+        const created = await Tags.create({ name, slug, description, color, type }, { returnRecord: true });
         CacheUtils.invalidateResources('tags', 'projects', 'blog');
         res.status(201).json({ success: true, message: '태그가 생성되었습니다.', data: created });
     } catch (error) {

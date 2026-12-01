@@ -6,6 +6,7 @@ const {
 } = require('./common');
 const { normalizeTagNames } = require('../../utils/tag-names');
 const { withSlugRetry } = require('../../utils/slug');
+const { requireCreatedRecord } = require('../db-utils/created-record');
 
 const serializeContentJson = (value) => {
     if (value === undefined) return undefined;
@@ -23,9 +24,9 @@ module.exports = {
     /**
      * @description 블로그 글을 생성하는 내부 헬퍼.
      * @param {Object} data 블로그 글 데이터
-     * @returns {Promise<number>} 생성된 글 ID
+     * @returns {Promise<number|object>} 생성된 글 ID 또는 요청한 전체 레코드
      */
-    async _create(data) {
+    async _create(data, { returnRecord = false } = {}) {
         const normalizedTags = normalizeTagNames(data.tags);
         const { title, slug, excerpt, content, content_json, content_html, content_text, featured_image, is_published, is_featured, meta_title, meta_description, meta_keywords, tags } = data;
         const uuid = crypto.randomUUID();
@@ -63,7 +64,7 @@ module.exports = {
                 await this.updateTags(result.insertId, normalizedTags, db);
             }
 
-            return result.insertId;
+            return returnRecord ? requireCreatedRecord(await this.getById(result.insertId, db)) : result.insertId;
         }));
     },
 
@@ -77,7 +78,7 @@ module.exports = {
         const normalizedTags = normalizeTagNames(data.tags);
         const { title, slug, excerpt, content, content_json, content_html, content_text, featured_image, is_published, is_featured, meta_title, meta_description, meta_keywords, tags } = data;
 
-        await executeTransaction(async (connection) => {
+        return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
             let finalSlug = null;
             const updateFields = [];
@@ -137,9 +138,8 @@ module.exports = {
             if (tags !== undefined) {
                 await this.updateTags(id, normalizedTags, db);
             }
+            return await this.getById(id, db);
         });
-
-        return await this.getById(id);
     },
 
     /**
@@ -160,10 +160,10 @@ module.exports = {
     /**
      * @description 블로그 글을 생성하고 캐시를 무효화한다.
      * @param {Object} data 블로그 글 데이터
-     * @returns {Promise<number>} 생성된 글 ID
+     * @returns {Promise<number|object>} 생성된 글 ID 또는 요청한 전체 레코드
      */
-    async create(data) {
-        const result = await this._create(data);
+    async create(data, { returnRecord = false } = {}) {
+        const result = await this._create(data, { returnRecord });
         this.invalidateCache();
         return result;
     },

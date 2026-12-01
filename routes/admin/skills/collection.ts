@@ -315,9 +315,7 @@ router.post('/skills',
                 });
             }
 
-            const skillId = await Skills.createSkill(cleanData);
-
-            const newSkill = await Skills.getSkillById(skillId);
+            const newSkill = await Skills.createSkill(cleanData, { returnRecord: true });
             CacheUtils.invalidateResources('skills', 'projects');
 
             res.status(201).json({

@@ -9,6 +9,25 @@ const {
 } = require('./common');
 const { assertPasswordByteLimit, getPasswordByteLimitError } = require('../../utils/admin-validation');
 const { assertIdentifiersAvailable, withIdentifierWriteTransaction } = require('./identifier-lock');
+const { requireCreatedRecord } = require('../db-utils/created-record');
+
+const ensureAnotherActiveSuperAdmin = async (db, currentUser, changes: { role?: unknown; is_active?: unknown }) => {
+    if (currentUser?.role !== 'super_admin' || !Number(currentUser.is_active)) return;
+    const role = changes.role === undefined ? currentUser.role : changes.role;
+    const active = changes.is_active === undefined ? currentUser.is_active : changes.is_active;
+    if (role === 'super_admin' && Number(active)) return;
+
+    const remainingAdmin = await db.querySingle(`
+        SELECT id FROM admin_users
+        WHERE role = 'super_admin' AND is_active = TRUE AND id <> ?
+        LIMIT 1 FOR UPDATE
+    `, [currentUser.id]);
+    if (!remainingAdmin) {
+        throw Object.assign(new Error('활성 상태인 최고 관리자를 한 명 이상 유지해야 합니다.'), {
+            code: 'LAST_ACTIVE_SUPER_ADMIN'
+        });
+    }
+};
 
 module.exports = {
     /**
@@ -54,7 +73,7 @@ module.exports = {
      * @param {*} data 입력값
      * @returns {Promise<any>} 처리 결과
      */
-    async create(data) {
+    async create(data, { returnRecord = false } = {}) {
         const { username, email, password, full_name = null, role = 'admin' } = data;
         assertPasswordByteLimit(password);
 
@@ -66,7 +85,7 @@ module.exports = {
                 INSERT INTO admin_users (username, email, password_hash, full_name, role)
                 VALUES (?, ?, ?, ?, ?)
             `, [username, email, password_hash, full_name, role]);
-            return result.insertId;
+            return returnRecord ? requireCreatedRecord(await this.getById(result.insertId, db)) : result.insertId;
         });
     },
 
@@ -111,32 +130,25 @@ module.exports = {
         updateValues.push(id);
 
         const changesIdentifiers = ['username', 'email'].some(field => hasOwn(data, field) && data[field] !== undefined);
-        if (shouldRevokeSessions || changesIdentifiers) {
-            const transaction = changesIdentifiers ? withIdentifierWriteTransaction : executeTransaction;
-            return await transaction(async (connection) => {
-                const db = createQueryContext(connection);
+        const changesAuthority = data.role !== undefined || data.is_active !== undefined;
+        const needsSharedLock = changesIdentifiers || changesAuthority;
+        const transaction = needsSharedLock ? withIdentifierWriteTransaction : executeTransaction;
+        return await transaction(async (connection) => {
+            const db = createQueryContext(connection);
+            if (shouldRevokeSessions || needsSharedLock) {
                 const currentUser = await db.querySingle('SELECT * FROM admin_users WHERE id = ? FOR UPDATE', [id]);
+                if (changesAuthority) await ensureAnotherActiveSuperAdmin(db, currentUser, data);
                 if (changesIdentifiers && currentUser) {
                     await assertIdentifiersAvailable(db,
                         hasOwn(data, 'username') && data.username !== undefined ? data.username : currentUser.username,
                         hasOwn(data, 'email') && data.email !== undefined ? data.email : currentUser.email,
                         id);
                 }
-                await db.query(
-                    `UPDATE admin_users SET ${updateFields.join(', ')} WHERE id = ?`,
-                    updateValues
-                );
-                if (shouldRevokeSessions) await this.revokeUserSessions(id, null, db);
-                return await this.getById(id, db);
-            });
-        }
-
-        await executeQuery(
-            `UPDATE admin_users SET ${updateFields.join(', ')} WHERE id = ?`,
-            updateValues
-        );
-
-        return await this.getById(id);
+            }
+            await db.query(`UPDATE admin_users SET ${updateFields.join(', ')} WHERE id = ?`, updateValues);
+            if (shouldRevokeSessions) await this.revokeUserSessions(id, null, db);
+            return await this.getById(id, db);
+        });
     },
 
     /**
@@ -193,7 +205,12 @@ module.exports = {
      * @returns {Promise<any>} 처리 결과
      */
     async delete(id) {
-        await executeQuery('DELETE FROM admin_users WHERE id = ?', [id]);
+        await withIdentifierWriteTransaction(async connection => {
+            const db = createQueryContext(connection);
+            const currentUser = await db.querySingle('SELECT * FROM admin_users WHERE id = ? FOR UPDATE', [id]);
+            await ensureAnotherActiveSuperAdmin(db, currentUser, { is_active: false });
+            await db.query('DELETE FROM admin_users WHERE id = ?', [id]);
+        });
     },
 
     /**

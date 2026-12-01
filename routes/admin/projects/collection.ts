@@ -1,6 +1,7 @@
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
+const { buildPaginationMeta } = require('../../../utils/pagination');
 const {
     CacheUtils,
     Projects,
@@ -652,12 +653,7 @@ router.get('/projects', authenticateToken, requirePermission('projects.read'), a
         res.json({
             success: true,
             data: projects,
-            pagination: {
-                page: pagination.page,
-                limit: pagination.limit,
-                total,
-                totalPages: Math.ceil(total / pagination.limit)
-            }
+            pagination: buildPaginationMeta(pagination, total)
         });
     } catch (error) {
         res.status(500).json({
@@ -700,8 +696,7 @@ router.post('/projects',
             verboseDebug('정규화된 데이터:', sanitizedData);
             verboseDebug('undefined 값이 있는지 확인:', Object.values(sanitizedData).some(v => v === undefined));
 
-            const id = await Projects.create(sanitizedData);
-            const newProject = await Projects.getById(id);
+            const newProject = await Projects.create(sanitizedData, { returnRecord: true });
             CacheUtils.invalidateResources('projects', 'tags');
 
             res.status(201).json({

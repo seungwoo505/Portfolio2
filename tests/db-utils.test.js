@@ -82,6 +82,28 @@ test('executeTransaction rolls back and releases the connection on failure', asy
     assert.deepEqual(events, ['begin', 'callback', 'rollback', 'release']);
 });
 
+test('executeTransaction discards a connection when rollback fails and preserves the original error', async () => {
+    const events = [];
+    const originalError = new Error('creation response read failed');
+    const connection = {
+        beginTransaction: async () => events.push('begin'),
+        commit: async () => events.push('commit'),
+        rollback: async () => {
+            events.push('rollback');
+            throw new Error('rollback failed');
+        },
+        release: () => events.push('release'),
+        destroy: () => events.push('destroy')
+    };
+    const { executeTransaction } = loadDbUtilsWithConnection(connection);
+
+    await assert.rejects(
+        () => executeTransaction(async () => { throw originalError; }),
+        error => error === originalError
+    );
+    assert.deepEqual(events, ['begin', 'rollback', 'destroy']);
+});
+
 test('executeQuery logs parameter counts without raw parameter values', async () => {
     const logs = [];
     const logger = {

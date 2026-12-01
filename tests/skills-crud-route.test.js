@@ -26,14 +26,15 @@ test('admin skills create normalizes numeric and boolean fields', async () => {
     const createdPayloads = [];
     const router = loadSkillsRoute({
         getByDisplayOrder: async () => null,
-        createSkill: async (payload) => {
+        createSkill: async (payload, options) => {
             createdPayloads.push(payload);
-            return 9;
+            assert.deepEqual(options, { returnRecord: true });
+            return { id: 9 };
         },
-        getSkillById: async (id) => ({ id })
+        getSkillById: async () => assert.fail('생성 후 별도 조회를 하면 안 된다')
     });
 
-    const { status } = await requestJson(router, '/skills', {
+    const { status, body } = await requestJson(router, '/skills', {
         method: 'POST',
         body: {
             name: ' Node.js ',
@@ -48,6 +49,7 @@ test('admin skills create normalizes numeric and boolean fields', async () => {
     });
 
     assert.equal(status, 201);
+    assert.deepEqual(body.data, { id: 9 });
     assert.deepEqual(createdPayloads, [{
         name: 'Node.js',
         category_id: 3,

@@ -83,9 +83,10 @@ const swaggerComponents = {
                 page: { type: "integer", example: 1 },
                 limit: { type: "integer", example: 10 },
                 total: {
-                    description: "전체 개수. DB COUNT 값은 숫자 문자열로 반환될 수 있습니다.",
-                    oneOf: [{ type: "integer", minimum: 0 }, { type: "string", pattern: "^[0-9]+$" }],
-                    example: "42"
+                    description: "전체 개수",
+                    type: "integer",
+                    minimum: 0,
+                    example: 42
                 },
                 totalPages: { type: "integer", example: 5 }
             }

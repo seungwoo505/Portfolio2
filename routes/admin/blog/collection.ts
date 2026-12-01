@@ -1,6 +1,7 @@
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
+const { buildPaginationMeta } = require('../../../utils/pagination');
 const {
     BlogPosts,
     CacheUtils,
@@ -472,12 +473,7 @@ router.get('/blog/posts', authenticateToken, requirePermission('blog.read'), asy
         res.json({
             success: true,
             data: posts,
-            pagination: {
-                page,
-                limit,
-                total,
-                totalPages: Math.ceil(total / limit)
-            }
+            pagination: buildPaginationMeta({ page, limit }, total)
         });
     } catch (error) {
         res.status(500).json({
@@ -506,8 +502,7 @@ router.post('/blog/posts',
                 });
             }
 
-            const id = await BlogPosts.create(body);
-            const newPost = await BlogPosts.getById(id);
+            const newPost = await BlogPosts.create(body, { returnRecord: true });
             CacheUtils.invalidateResources('blog');
 
             res.status(201).json({

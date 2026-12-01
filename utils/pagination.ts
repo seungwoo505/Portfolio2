@@ -17,6 +17,13 @@ type PaginationOptions = {
     maxPage?: number;
 };
 
+type PaginationInput = {
+    page: number;
+    limit: number;
+};
+
+export type CountResult = number | string;
+
 const firstQueryValue = (value: QueryValue): string | number | null | undefined => (
     Array.isArray(value) ? firstQueryValue(value[0]) : value
 );
@@ -64,9 +71,16 @@ const parsePagination = (query: PaginationQuery = {}, options: PaginationOptions
     };
 };
 
+const buildPaginationMeta = ({ page, limit }: PaginationInput, count: CountResult) => {
+    const total = typeof count === 'string' && /^\d+$/.test(count) ? Number(count) : count;
+    if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0) {
+        throw new Error('Invalid pagination count');
+    }
+    return { page, limit, total, totalPages: Math.ceil(total / limit) };
+};
+
 module.exports = {
+    buildPaginationMeta,
     clampInteger,
     parsePagination
 };
-
-export {};

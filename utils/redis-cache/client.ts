@@ -21,7 +21,7 @@ const createRedisClient = ({
         socket: {
             path: socketPath,
             reconnectStrategy: (retries: number, cause: RedisReconnectCause) => {
-                if (cause?.code === 'ECONNREFUSED') {
+                if (cause?.code === 'ECONNREFUSED' || cause?.code === 'ENOENT') {
                     logger.warn('Redis Unix 소켓 연결 실패, 메모리 캐시를 사용합니다.');
                     return false;
                 }
