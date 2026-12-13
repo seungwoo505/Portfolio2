@@ -57,6 +57,7 @@ const resourceLabels: Record<string, string> = {
     admin: '관리자',
     users: '관리자',
     projects: '프로젝트',
+    contributions: '오픈소스 기여',
     blog: '블로그',
     posts: '블로그',
     tags: '태그',

@@ -29,6 +29,7 @@ const swaggerInfo = {
                 ### 공개 API
                 - **Blog**: 공개 블로그 글 조회 및 조회수 증가
                 - **Projects**: 공개 프로젝트 조회 및 조회수 증가
+                - **Contributions**: 공개 오픈소스 기여 목록
                 - **Profile**: 공개 프로필 조회
                 - **Social**: 공개 소셜 링크 조회
                 - **Skills**: 공개 기술 스택 조회
@@ -46,6 +47,7 @@ const swaggerInfo = {
                 - **Admin - Dashboard**: 관리자 대시보드 통계 조회
                 - **Admin - Users**: 관리자 계정 및 권한 관리
                 - **Admin - Projects**: 프로젝트 관리
+                - **Admin - Contributions**: 오픈소스 기여 관리
                 - **Admin - Blog**: 블로그 콘텐츠 관리
                 - **Admin - AI**: AI 지원 기능
                 - **Admin - Contacts**: 문의 메시지 관리
@@ -67,7 +69,37 @@ const swaggerInfo = {
     }
 };
 
+const contributionProperties = {
+    repository: { type: "string", minLength: 1, maxLength: 255 },
+    title: { type: "string", minLength: 1, maxLength: 255 },
+    description: { type: "string", minLength: 1, maxLength: 4000 },
+    pr_url: { type: "string", format: "uri", maxLength: 512, description: "인증 정보가 없는 HTTPS PR 주소" },
+    status: { type: "string", enum: ["open", "merged", "closed"] }
+};
+
+const contributionResponse = (description, data) => ({
+    description,
+    content: {
+        "application/json": {
+            schema: {
+                type: "object",
+                required: ["success", "data"],
+                properties: { success: { type: "boolean", enum: [true] }, data }
+            }
+        }
+    }
+});
+const contributionItem = { $ref: "#/components/schemas/Contribution" };
+
 const swaggerComponents = {
+    responses: {
+        ContributionList: contributionResponse("기여 목록", { type: "array", items: contributionItem }),
+        ContributionSaved: contributionResponse("저장된 기여", contributionItem),
+        ContributionError: {
+            description: "요청 처리 실패",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } } }
+        }
+    },
     securitySchemes: {
         bearerAuth: {
             type: "http",
@@ -77,6 +109,17 @@ const swaggerComponents = {
         }
     },
     schemas: {
+        ContributionInput: {
+            type: "object", minProperties: 1, additionalProperties: false, properties: contributionProperties
+        },
+        ContributionCreate: {
+            type: "object", required: Object.keys(contributionProperties),
+            additionalProperties: false, properties: contributionProperties
+        },
+        Contribution: {
+            type: "object", required: ["id", ...Object.keys(contributionProperties)],
+            properties: { id: { type: "integer", minimum: 1 }, ...contributionProperties }
+        },
         PaginationMeta: {
             type: "object",
             properties: {

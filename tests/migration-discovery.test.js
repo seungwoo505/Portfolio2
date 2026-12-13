@@ -9,7 +9,8 @@ stubRootModule(['log.ts'], createNoopLogger());
 const { runMigration } = require('../migrations/init.ts');
 const migrationNames = [
     '001_schema.sql', '002_seed_admin.ts', '003_admin_sessions.sql',
-    '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts'
+    '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
+    '007_open_source_contributions.ts', '008_seed_node_contribution.ts'
 ];
 
 const createFixture = (t, { applied = [], failSql } = {}) => {
@@ -73,7 +74,7 @@ test('이전 JS 적용 기록은 같은 이름의 TS 마이그레이션 재실�
     const applied = ['001_schema.sql', '002_seed_admin.js', '003_admin_sessions.sql', '004_blog_block_content.js', '005_project_block_content.js'];
     const fixture = createFixture(t, { applied });
     await runMigration();
-    assert.deepEqual(fixture.recorded, ['006_experience_achievements.ts']);
+    assert.deepEqual(fixture.recorded, migrationNames.slice(5));
     assert.deepEqual([...fixture.names], [...applied, ...fixture.recorded], '기존 이력을 변경하지 않는다');
     assert.deepEqual(fixture.statements.filter(({ sql }) => sql.startsWith('ALTER')).map(({ sql }) => sql), [
         'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'

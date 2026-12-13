@@ -8,6 +8,10 @@ const swaggerTags = [
         description: "프로젝트 포트폴리오 관련 API"
     },
     {
+        name: "Contributions",
+        description: "공개 오픈소스 기여 목록"
+    },
+    {
         name: "Profile",
         description: "개인 프로필 정보"
     },
@@ -68,6 +72,10 @@ const swaggerTags = [
         description: "관리자 프로젝트 관리"
     },
     {
+        name: "Admin - Contributions",
+        description: "오픈소스 기여 관리"
+    },
+    {
         name: "Admin - Blog",
         description: "관리자 블로그 콘텐츠 관리"
     },
@@ -115,6 +123,7 @@ const swaggerTagGroups = [
         tags: [
             "Blog",
             "Projects",
+            "Contributions",
             "Profile",
             "Social",
             "Skills",
@@ -140,6 +149,7 @@ const swaggerTagGroups = [
             "Admin - Dashboard",
             "Admin - Users",
             "Admin - Projects",
+            "Admin - Contributions",
             "Admin - Blog",
             "Admin - AI",
             "Admin - Contacts",

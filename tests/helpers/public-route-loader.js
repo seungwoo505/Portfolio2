@@ -22,6 +22,7 @@ const publicRouteModules = [
     ['routes', 'public', 'contact.ts'],
     ['routes', 'public', 'skills.ts'],
     ['routes', 'public', 'projects.ts'],
+    ['routes', 'public', 'contributions.ts'],
     ['routes', 'public', 'posts.ts'],
     ['routes', 'public', 'tags.ts'],
     ['routes', 'public', 'experiences.ts'],
@@ -33,6 +34,7 @@ const modelModules = [
     ['models', 'social-links.ts'],
     ['models', 'skills.ts'],
     ['models', 'projects.ts'],
+    ['models', 'contributions.ts'],
     ['models', 'blog-posts.ts'],
     ['models', 'tags.ts'],
     ['models', 'contact-messages.ts'],
@@ -46,6 +48,7 @@ const loadPublicRoute = ({
     SocialLinks = {},
     Skills = {},
     Projects = {},
+    Contributions = {},
     BlogPosts = {},
     Tags = {},
     ContactMessages = {},
@@ -67,6 +70,7 @@ const loadPublicRoute = ({
     stubRootModule(['models', 'social-links.ts'], SocialLinks);
     stubRootModule(['models', 'skills.ts'], Skills);
     stubRootModule(['models', 'projects.ts'], Projects);
+    stubRootModule(['models', 'contributions.ts'], Contributions);
     stubRootModule(['models', 'blog-posts.ts'], BlogPosts);
     stubRootModule(['models', 'tags.ts'], Tags);
     stubRootModule(['models', 'contact-messages.ts'], ContactMessages);
