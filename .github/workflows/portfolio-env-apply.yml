@@ -1,0 +1,46 @@
+name: 포트폴리오 API 환경 적용
+
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        description: Jenkins가 발급한 환경 설정 요청 ID
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: portfolio-env-apply
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    if: github.repository == 'seungwoo505/Portfolio2' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: 대기 중인 설정 적용과 API 상태 확인
+        env:
+          REQUEST_ID: ${{ inputs.request_id }}
+          DEPLOY_HOST: ${{ secrets.PORTFOLIO_DEPLOY_HOST }}
+          DEPLOY_KEY: ${{ secrets.PORTFOLIO_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PORTFOLIO_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$REQUEST_ID" =~ ^[a-f0-9]{32}$ ]] || exit 2
+          [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 2
+          : "${DEPLOY_KEY:?}" "${KNOWN_HOSTS:?}"
+          private=$(mktemp -d "$RUNNER_TEMP/portfolio-ssh.XXXXXXXX")
+          trap 'rm -f -- "$private/key" "$private/known_hosts"; rmdir -- "$private"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$private/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$private/known_hosts"
+          unset DEPLOY_KEY KNOWN_HOSTS
+          ssh -nT -F /dev/null -i "$private/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$private/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no -o ConnectTimeout=15 \
+            -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "portfolio-deploy@$DEPLOY_HOST" \
+            "env-apply $REQUEST_ID"
