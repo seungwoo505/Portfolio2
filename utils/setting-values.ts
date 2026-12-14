@@ -1,6 +1,13 @@
 const { toBooleanOrNull } = require('./filter-values');
 
 const normalizeSettingValue = (key, value, type) => {
+    if (key === 'posts_per_page' || key === 'projects_per_page') {
+        const count = typeof value === 'string' ? Number(value.trim()) : value;
+        if (!Number.isInteger(count) || count < 1 || count > 50) {
+            return { error: `${key} 설정 값은 1부터 50까지의 정수여야 합니다.` };
+        }
+        return { value: count };
+    }
     if (value === null) return { value };
     if (type === 'number') {
         const numberValue = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')

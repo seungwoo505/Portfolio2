@@ -2,8 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createModelFixture } = require('./helpers/content-model-fixture');
 
-// Node 22+에서는 실제 메모리 SQL을 실행한다. CI의 Node 20에서도 동일한
-// 상태/바인딩 테스트가 실행되도록 해당 WHERE 조건만 평가하는 DB 경계를 둔다.
+// node:sqlite를 지원하면 WHERE 조건을 모의 평가하는 테스트와 함께 메모리 DB에서도 SQL을 실행한다.
 let DatabaseSync;
 try { ({ DatabaseSync } = require('node:sqlite')); } catch (error) {
     if (error.code !== 'ERR_UNKNOWN_BUILTIN_MODULE') throw error;

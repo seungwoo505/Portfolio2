@@ -1,6 +1,10 @@
 #  배포 가이드
 
-포트폴리오 서버를 실제 운영 환경에 배포하기 위한 완전한 가이드입니다.
+OCI에서는 [GitHub Actions](../.github/workflows/portfolio-release.yml)로 웹과 API를 함께 배포합니다. 서버의 Ansible이 `portfolio-api.service`와 `portfolio-web.service`를 전환하고 상태를 확인합니다. Jenkins에서 공통 Node.js와 API 운영 설정을 관리합니다.
+
+API 설정을 바꿀 때는 Jenkins의 `Portfolio-ENV`를 실행합니다. DB 주소, 포트, 사용자명, 스키마는 첫 실행에 모두 입력하며 이후에는 변경할 항목만 입력합니다. DB 비밀번호, JWT와 키는 Jenkins Credentials에서 관리합니다. 검증을 통과하면 [환경 적용 워크플로](../.github/workflows/portfolio-env-apply.yml)가 요청 ID를 받아 API만 재시작하고 상태를 확인합니다. 첫 배포 전에는 설정만 저장합니다. 운영 값은 GitHub에 입력하지 않습니다.
+
+첫 배포와 NAS 빌드 API 전환 순서는 Portfolio2 작업 폴더의 `deploy/ansible/README.md`, Jenkins 등록 항목과 복구 절차는 `deploy/ansible/ENVIRONMENT.md`에 있습니다. 아래에는 API를 별도로 운영할 때 사용할 설정 예시를 정리했습니다.
 
 ##  **배포 전 체크리스트**
 
@@ -81,7 +85,7 @@ FLUSH PRIVILEGES;
 
 ##  **배포 방법**
 
-### **방법 1: PM2를 사용한 배포 (권장)**
+### **방법 1: PM2를 사용한 배포**
 
 ```bash
 # 1. npm 캐시나 PM2 홈 디렉토리 권한 문제가 있을 때

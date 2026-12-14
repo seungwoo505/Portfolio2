@@ -1,5 +1,6 @@
 const { toBooleanOrNull } = require('../../../utils/filter-values');
 const { normalizeSettingValue } = require('../../../utils/setting-values');
+const { SHOWCASE_KEY } = require('../../../utils/contribution-showcase');
 
 const allowedSettingTypes = new Set(['string', 'number', 'boolean', 'json']);
 const settingKeyMaxLength = 120;
@@ -7,6 +8,9 @@ const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 
 const normalizeSettingConfig = (key, config) => {
     const settingKey = key.trim();
+    if (settingKey.toLowerCase() === SHOWCASE_KEY) {
+        return { error: '홈의 대표 PR과 전체 링크는 오픈소스 기여 관리에서 변경해 주세요.' };
+    }
     if (!settingKey || settingKey.length > settingKeyMaxLength) {
         return {
             error: `설정 key는 1자 이상 ${settingKeyMaxLength}자 이하여야 합니다.`

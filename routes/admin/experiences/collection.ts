@@ -127,7 +127,8 @@ const router = express.Router();
  *                 type: string
  *                 minLength: 1
  *                 example: work
- *                 description: 경력 유형. work, education, volunteer, certification 등의 문자열
+ *                 enum: [work, education, volunteer, certification]
+ *                 description: 직장, 교육, 봉사활동, 자격증 중 하나를 선택합니다.
  *               title:
  *                 type: string
  *                 minLength: 1

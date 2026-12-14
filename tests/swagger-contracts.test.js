@@ -110,6 +110,24 @@ test('설정의 실제 모델 응답이 0/1/null 공개 여부 문서와 일치�
     assertResponseMatches(await dereference(), '/admin/settings', 'get', result);
 });
 
+test('대표 기여 관리와 공개 응답 문서는 선택 개수와 관리용 필드의 범위를 구분한다', async () => {
+    const spec = await dereference();
+    const path = '/admin/contributions/showcase';
+    const validate = validator(spec.paths[path].put.requestBody.content['application/json'].schema);
+    const link = { pulls_url: '', project_name: '' };
+    const showcase = { featured_ids: [3, 1], ...link };
+    assert.ok(validate(showcase));
+    for (const featured_ids of [[1, 2, 3, 4], [1, 1], [0]]) assert.ok(!validate({ ...link, featured_ids }));
+    assertResponseMatches(spec, path, 'put', { status: 200, body: { success: true, data: showcase } });
+    for (const saved of [showcase, null]) {
+        assertResponseMatches(spec, '/admin/contributions', 'get', { status: 200, body: { success: true, data: [], showcase: saved } });
+    }
+    assertResponseMatches(spec, '/public/contributions', 'get', { status: 200, body: { success: true, data: [], showcase: link } });
+    const response = spec.paths['/public/contributions'].get.responses['200'].content['application/json'].schema;
+    assert.equal(response.properties.data.maxItems, 3);
+    assert.ok(!validator(response)({ success: true, data: [], showcase }));
+});
+
 test('공개 API가 실제 기능별 분류에 연결되고 빈 분류는 없다', () => {
     const spec = getSpec();
     const publicTags = [

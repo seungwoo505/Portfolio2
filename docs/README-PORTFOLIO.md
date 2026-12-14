@@ -6,7 +6,7 @@
 
 개인 포트폴리오를 위한 현대적인 풀스택 웹 애플리케이션입니다.
 
-🌐 **라이브 사이트**: [https://seungwoo.i234.me](https://seungwoo.i234.me) | 📚 **API 문서**: [https://api.seungwoo.i234.me/api-docs](https://api.seungwoo.i234.me/api-docs)
+OCI 이관 후 사용할 주소는 [포트폴리오 웹](https://noonday.io)과 [API 문서](https://api.noonday.io/api-docs)입니다.
 
 ## 📋 목차
 
@@ -25,9 +25,9 @@
 - **Frontend**: Next.js 15 + TypeScript + Tailwind CSS
 - **Backend**: Express.js + MariaDB + JWT 인증
 - **Features**: 블로그, 프로젝트 포트폴리오, 관리자 대시보드
-- **Deployment**: 정적 사이트 생성 + API 서버
-- **Live Demo**: [https://seungwoo.i234.me](https://seungwoo.i234.me)
-- **서버 운영 시간** : 08:00 ~ 23:59
+- **OCI 배포**: Jenkins에서 Next.js와 Express를 빌드해 systemd로 실행
+- **웹 대표 주소**: [noonday.io](https://noonday.io)
+- **기존 NAS 운영 시간** : 08:00 ~ 23:59
 
 ## 🛠 기술 스택
 
@@ -77,9 +77,9 @@ npm run dev
 
 ### 4. 접속
 
-- **프론트엔드**: http://localhost:3000 (개발) / https://seungwoo.i234.me (프로덕션)
-- **백엔드 API**: http://localhost:3333 (개발) / https://api.seungwoo.i234.me (프로덕션)
-- **API 문서**: http://localhost:3333/api-docs (개발) / https://api.seungwoo.i234.me/api-docs (프로덕션)
+- **프론트엔드**: http://localhost:3000 (개발) / https://noonday.io (OCI)
+- **백엔드 API**: http://localhost:3333 (개발) / https://api.noonday.io (OCI)
+- **API 문서**: http://localhost:3333/api-docs (개발) / https://api.noonday.io/api-docs (OCI)
 
 ## 📁 프로젝트 구조
 
@@ -136,24 +136,7 @@ Portfolio2/
 
 ## 🚀 배포
 
-### 프론트엔드 (정적 사이트)
-
-```bash
-cd portfolio-next
-npm run build
-# out/ 디렉토리를 웹 서버에 업로드
-```
-
-### 백엔드 (API 서버)
-
-```bash
-cd portfolio-server
-npm install -g pm2
-npm ci
-npm run pm2:start
-npm run pm2:stop
-npm run pm2:start:prod
-```
+OCI에서는 Jenkins가 프런트와 백엔드를 빌드하고 Ansible이 두 서비스를 배포합니다. Next.js는 내부 포트 `3100`, Express는 `3333`을 사용합니다. 첫 배포와 빌드 API 전환 절차는 Portfolio2 작업 폴더의 `deploy/ansible/README.md`에 있습니다.
 
 ## 📚 문서
 
@@ -165,7 +148,7 @@ npm run pm2:start:prod
 
 ### API 문서
 
-- **Swagger UI**: http://localhost:3333/api-docs (개발) / https://api.seungwoo.i234.me/api-docs (프로덕션)
+- **Swagger UI**: http://localhost:3333/api-docs (개발) / https://api.noonday.io/api-docs (OCI)
 - **API 엔드포인트**:
   - `GET /public/profile` - 개인 정보
   - `GET /public/projects` - 프로젝트 목록

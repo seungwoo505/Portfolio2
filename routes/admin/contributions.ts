@@ -3,10 +3,10 @@ import type { NextFunction, Request, Response } from 'express';
 const router = require('express').Router();
 const Contributions = require('../../models/contributions');
 const { authenticateToken, requirePermission, logActivity } = require('../../middleware/auth');
-const CacheUtils = require('../../utils/cache');
 const { sendBadRequest, sendConflict, sendCreated, sendNotFound, sendSuccess } = require('../../utils/api-response');
 const { parsePositiveIntegerParam } = require('../../utils/route-params');
 const { readPayload } = require('./contributions/payload');
+const { readShowcase } = require('../../utils/contribution-showcase');
 
 /**
  * @swagger
@@ -30,6 +30,22 @@ const { readPayload } = require('./contributions/payload');
  *           schema: { $ref: '#/components/schemas/ContributionCreate' }
  *     responses:
  *       '201': { $ref: '#/components/responses/ContributionSaved' }
+ *       '400': { $ref: '#/components/responses/ContributionError' }
+ *       '401': { $ref: '#/components/responses/ContributionError' }
+ *       '403': { $ref: '#/components/responses/ContributionError' }
+ *       '409': { $ref: '#/components/responses/ContributionError' }
+ * /admin/contributions/showcase:
+ *   put:
+ *     summary: 홈 대표 PR 순서와 전체 PR 링크 설정
+ *     tags: [Admin - Contributions]
+ *     security: [{ bearerAuth: [] }]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema: { $ref: '#/components/schemas/ContributionShowcase' }
+ *     responses:
+ *       '200': { $ref: '#/components/responses/ContributionShowcaseSaved' }
  *       '400': { $ref: '#/components/responses/ContributionError' }
  *       '401': { $ref: '#/components/responses/ContributionError' }
  *       '403': { $ref: '#/components/responses/ContributionError' }
@@ -68,15 +84,29 @@ const { readPayload } = require('./contributions/payload');
  *       '403': { $ref: '#/components/responses/ContributionError' }
  *       '404': { $ref: '#/components/responses/ContributionError' }
  */
-router.get('/contributions', authenticateToken, requirePermission('contributions.read'), async (_req, res) => (
-    sendSuccess(res, await Contributions.getAll())
-));
+router.get('/contributions', authenticateToken, requirePermission('contributions.read'), async (_req, res) => {
+    const [items, saved] = await Promise.all([Contributions.getAll(), Contributions.getShowcase()]);
+    const showcase = saved && {
+        ...saved, featured_ids: saved.featured_ids.filter(id => items.some(item => item.id === id))
+    };
+    return sendSuccess(res, items, { showcase });
+});
+
+router.put('/contributions/showcase', authenticateToken, requirePermission('contributions.update'),
+    logActivity('update_contribution_showcase'), async (req, res) => {
+        const { data, error } = readShowcase(req.body);
+        if (error) return sendBadRequest(res, error);
+        if (!await Contributions.saveShowcase(data)) {
+            return sendConflict(res, '목록에 없는 기여가 있습니다. 새로고침 후 다시 선택해 주세요.');
+        }
+        return sendSuccess(res, data);
+    }
+);
 
 router.post('/contributions', authenticateToken, requirePermission('contributions.create'), logActivity('create_contribution'), async (req, res) => {
     const { data, error } = readPayload(req);
     if (error) return sendBadRequest(res, error);
     const created = await Contributions.create(data);
-    CacheUtils.invalidateResources('contributions');
     return sendCreated(res, created);
 });
 
@@ -87,7 +117,6 @@ router.put('/contributions/:id', authenticateToken, requirePermission('contribut
     if (error) return sendBadRequest(res, error);
     const updated = await Contributions.update(id, data);
     if (!updated) return sendNotFound(res, '기여 항목을 찾을 수 없습니다.');
-    CacheUtils.invalidateResources('contributions');
     return sendSuccess(res, updated);
 });
 
@@ -95,7 +124,6 @@ router.delete('/contributions/:id', authenticateToken, requirePermission('contri
     const id = parsePositiveIntegerParam(req.params.id);
     if (!id) return sendBadRequest(res, '유효한 기여 ID가 필요합니다.');
     if (!await Contributions.remove(id)) return sendNotFound(res, '기여 항목을 찾을 수 없습니다.');
-    CacheUtils.invalidateResources('contributions');
     return sendSuccess(res, undefined, { message: '기여 항목을 삭제했습니다.' });
 });
 

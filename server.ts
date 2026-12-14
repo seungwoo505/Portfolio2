@@ -17,6 +17,7 @@ if (!productionEnvValidation.ok) {
 }
 
 const server: Server = http.createServer(app);
+const bindHost = process.env.BIND_HOST?.trim() || undefined;
 
 logger.info("포트폴리오 서버 시작 중...");
 logger.info("환경 설정", {
@@ -31,7 +32,7 @@ logger.info("환경 설정", {
     aiRequestTimeout: `${AI_REQUEST_TIMEOUT}ms`
 });
 
-server.listen(port, () => {
+server.listen(port, bindHost, () => {
     logger.info(`포트폴리오 서버가 포트 ${port}에서 실행 중입니다`);
     logger.info(`데이터베이스: ${process.env.DB_HOST}의 ${process.env.DB_SCHEMA}`);
     logger.info(`CORS 허용 도메인: ${[process.env.LOCALHOST, process.env.MY_HOST].join(", ")}`);

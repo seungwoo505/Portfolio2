@@ -2,22 +2,27 @@ import type { Request, Response } from 'express';
 
 const router = require('express').Router();
 const Contributions = require('../../models/contributions');
-const { cacheKey, cached, fail, ok } = require('./common');
+const { fail, preventContentCaching } = require('./common');
+const { sendSuccess } = require('../../utils/api-response');
 
 /**
  * @swagger
  * /public/contributions:
  *   get:
- *     summary: 최근 등록 순으로 오픈소스 기여 목록 조회
+ *     summary: 홈 대표 기여 최대 3개와 전체 PR 링크 조회
+ *     description: 관리자가 지정한 순서로 반환하며, 설정 전에는 최근 등록한 기여를 보여줍니다.
  *     tags: [Contributions]
  *     security: []
  *     responses:
- *       '200': { $ref: '#/components/responses/ContributionList' }
+ *       '200': { $ref: '#/components/responses/FeaturedContributions' }
  *       '500': { $ref: '#/components/responses/ContributionError' }
  */
-router.get('/contributions', async (req: Request, res: Response) => {
+router.get('/contributions', preventContentCaching, async (req: Request, res: Response) => {
     try {
-        return ok(res, await cached(cacheKey('contributions'), Contributions.getAll));
+        const saved = await Contributions.getShowcase();
+        const items = await Contributions.getFeatured(saved?.featured_ids);
+        const showcase = { pulls_url: saved?.pulls_url ?? '', project_name: saved?.project_name ?? '' };
+        return sendSuccess(res, items, { showcase });
     } catch (error) {
         return fail(res, error, req, '오픈소스 기여 목록을 불러오지 못했습니다.');
     }

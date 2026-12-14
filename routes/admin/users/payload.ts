@@ -24,20 +24,25 @@ type CreateUserPayload = {
     password: unknown;
     full_name: unknown;
     role: unknown;
+    is_active?: boolean | null;
 };
 
 const getCreateUserPayload = (req: Request): CreateUserPayload => {
     const body = trimStringFields(getPlainBody(req), userStringFields);
-    return {
+    const payload: CreateUserPayload = {
         username: body.username,
         email: body.email,
         password: body.password,
         full_name: body.full_name,
         role: body.role || 'admin'
     };
+    if (Object.prototype.hasOwnProperty.call(body, 'is_active')) {
+        payload.is_active = toBooleanOrNull(body.is_active);
+    }
+    return payload;
 };
 
-const validateCreateUserPayload = ({ username, email, password, role }: CreateUserPayload): string | null => {
+const validateCreateUserPayload = ({ username, email, password, role, is_active }: CreateUserPayload): string | null => {
     if (!hasRequiredStringFields({ username, email, password }, ['username', 'email', 'password'])) {
         return '사용자명, 이메일, 비밀번호는 필수입니다.';
     }
@@ -48,6 +53,10 @@ const validateCreateUserPayload = ({ username, email, password, role }: CreateUs
 
     if (!isValidAdminRole(role)) {
         return '관리자 역할이 올바르지 않습니다.';
+    }
+
+    if (is_active === null) {
+        return '활성 상태는 boolean 값이어야 합니다.';
     }
 
     return getPasswordPolicyError(password);

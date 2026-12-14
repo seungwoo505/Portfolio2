@@ -80,9 +80,10 @@ const createAdminIdentityFixture = async ({ hooks = {} } = {}) => {
             }
             result = result.map(user => ({ ...user }));
         } else if (sql.startsWith('insert into admin_users')) {
-            const [username, email, password_hash, full_name, role] = params;
+            const columns = sql.match(/insert into admin_users\s*\(([^)]+)\)/)[1].split(',').map(value => value.trim());
+            const values = Object.fromEntries(columns.map((column, index) => [column, params[index]]));
             const id = nextUserId++;
-            rows.push({ id, username, email, password_hash, full_name, role, is_active: 1 });
+            rows.push({ id, ...values, is_active: Number(values.is_active ?? true) });
             result = { insertId: id, affectedRows: 1 };
         } else if (sql.startsWith('update admin_users')) {
             const user = rows.find(user => user.id === Number(params.at(-1)));

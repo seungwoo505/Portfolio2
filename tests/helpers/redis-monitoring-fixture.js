@@ -122,6 +122,8 @@ const createRedisMonitoringFixture = ({
         }
     });
 
+    const previousSocket = process.env.REDIS_SOCKET;
+    process.env.REDIS_SOCKET = 'fixture-redis.sock';
     const redisCache = require(resolveFromRoot(['utils', 'redis-cache.ts']));
     const router = require(resolveFromRoot(['routes', 'monitoring.ts']));
 
@@ -133,6 +135,8 @@ const createRedisMonitoringFixture = ({
         values,
         close: async () => {
             await redisCache.disconnect();
+            if (previousSocket === undefined) delete process.env.REDIS_SOCKET;
+            else process.env.REDIS_SOCKET = previousSocket;
             for (const [path, previousModule] of previousModules) {
                 if (previousModule) require.cache[path] = previousModule;
                 else delete require.cache[path];

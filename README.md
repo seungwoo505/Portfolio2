@@ -179,6 +179,8 @@ cd portfolio-server
 
 ### **2. 의존성 설치**
 
+로컬과 CI 모두 `.nvmrc`의 Node.js 버전을 사용합니다. NVM을 사용할 때는 이 디렉터리에서 `nvm use`를 실행합니다. 해당 버전이 아직 없으면 `nvm install`로 설치합니다.
+
 ```bash
 npm install
 ```
@@ -261,8 +263,9 @@ TRUST_PROXY=1
 ### **선택적 환경 변수**
 
 ```env
-# Redis 캐싱 (선택사항)
-REDIS_SOCKET=/run/synocached.sock
+# Redis를 사용하려면 소켓 경로를 지정합니다. 기존 NAS 예시: /run/synocached.sock
+# 비워 두면 관리자 모니터링은 Redis를 미연결 상태로 표시합니다.
+REDIS_SOCKET=
 REDIS_RETRY_DELAY_MS=30000
 
 # 공개 API 캐시
@@ -329,6 +332,7 @@ POST /public/projects/:slug/view # 프로젝트 조회수 증가
 GET /public/experiences     # 경력/경험
 GET /public/experiences/timeline # 타임라인
 GET /public/interests       # 관심사
+GET /public/contributions   # 홈 대표 PR 최대 3건과 전체 PR 링크
 
 # 블로그
 GET /public/posts           # 발행된 블로그 포스트
@@ -380,6 +384,13 @@ GET /admin/projects/slug/:slug # 프로젝트 상세
 PUT /admin/projects/slug/:slug # 프로젝트 수정
 DELETE /admin/projects/slug/:slug # 프로젝트 삭제
 
+# 오픈소스 기여 관리
+GET /admin/contributions    # 등록된 전체 기여와 홈 표시 설정
+POST /admin/contributions   # 기여 등록
+PUT /admin/contributions/showcase # 대표 PR 순서와 전체 PR 링크 저장
+PUT /admin/contributions/:id # 기여 수정
+DELETE /admin/contributions/:id # 기여 삭제
+
 # 프로필/소셜 링크 관리
 GET /admin/personal-info    # 개인 정보 조회
 PUT /admin/personal-info    # 개인 정보 수정
@@ -397,6 +408,18 @@ DELETE /admin/contacts/:id  # 연락처 메시지 삭제
 GET /admin/settings         # 사이트 설정
 PUT /admin/settings         # 설정 업데이트
 ```
+
+#### 홈 대표 PR 설정
+
+`contributions.update` 권한으로 `PUT /admin/contributions/showcase`에 다음 세 필드를 함께 보냅니다.
+
+| 필드 | 값 |
+| --- | --- |
+| `featured_ids` | 등록된 기여 ID를 표시 순서대로 나열한 배열. 중복 없이 최대 3개이며 빈 배열도 허용합니다. |
+| `pulls_url` | GitHub 저장소의 PR 탭에서 `is:pr author:계정명`으로 검색한 HTTPS 주소. 빈 문자열이면 버튼을 숨깁니다. |
+| `project_name` | 버튼에 표시할 이름. 최대 40자이며 빈 문자열이면 기본 문구를 사용합니다. |
+
+기존 `site_settings`의 비공개 JSON 항목 `contribution_showcase`에 저장합니다. 관리 목록의 `showcase`가 `null`인 최초 상태에서만 최근 3개를 사용합니다. 저장 후에는 선택된 항목 중 남아 있는 기여만 공개합니다. 공개 응답의 `data`는 대표 PR 배열이며 `showcase`에는 링크와 표시명만 포함됩니다. 전체 목록은 관리 API에서 조회합니다.
 
 ## 데이터베이스 스키마
 
@@ -426,6 +449,7 @@ SOURCE_DB_SCHEMA=portfolio_old TARGET_DB_SCHEMA=portfolio_new npm run migrate:co
 | `social_links`     | 소셜 링크     | platform, url, icon, display_order       |
 | `skills`           | 기술 스택     | name, proficiency_level, category_id     |
 | `projects`         | 프로젝트      | title, description, demo_url, github_url |
+| `open_source_contributions` | 오픈소스 기여 | repository, title, description, pr_url, status |
 | `blog_posts`       | 블로그 포스트 | title, content, is_published, view_count |
 | `tags`             | 태그          | name, slug, type, usage_count            |
 | `tag_usage`        | 태그 사용처   | tag_id, content_type, content_id         |
@@ -482,8 +506,8 @@ erDiagram
 
 ### **캐싱 전략**
 
-- **Redis 캐시**: 자주 조회되는 데이터 캐싱
-- **인메모리 캐시**: 설정값 및 정적 데이터 캐싱
+- **Redis** — 소켓을 설정하면 관리자 모니터링에서 연결 상태와 캐시 통계를 조회할 수 있습니다.
+- **인메모리 캐시** — 공개 콘텐츠와 설정값을 캐싱합니다.
 - **HTTP 캐시**: 정적 파일 캐싱 헤더
 
 ### **데이터베이스 최적화**
@@ -500,7 +524,9 @@ erDiagram
 
 ## 배포 가이드
 
-### **PM2를 사용한 배포 (권장)**
+OCI에서는 [GitHub Actions](.github/workflows/portfolio-release.yml)가 API와 웹을 함께 검증하고 배포합니다. 각 저장소의 `PORTFOLIO_AUTO_DEPLOY`가 `true`이면 해당 `main` 변경 시 배포합니다. API는 systemd를 통해 `127.0.0.1:3333`에서 실행됩니다. 서버 초기화와 첫 배포는 Portfolio2 작업 폴더의 `deploy/ansible/README.md`를 따릅니다.
+
+### **PM2를 사용한 배포**
 
 저장소에 포함된 `ecosystem.config.cjs`는 PM2 cluster 모드로 서버를 실행합니다. 저사양 서버의 메모리 사용량을 줄이기 위해 기본 워커 수는 `1`이며, 운영 서버 자원에 맞춰 `PM2_INSTANCES=max` 또는 숫자로 조정할 수 있습니다.
 PM2 npm 스크립트는 운영 서버에 전역 설치된 `pm2`를 사용합니다. 기본 PM2 홈을 공유하므로 `pm2 list`에서 프론트엔드와 백엔드 프로세스를 함께 확인할 수 있습니다.

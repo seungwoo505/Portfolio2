@@ -11,12 +11,11 @@ type RedisReconnectCause = {
     code?: string;
 } | null | undefined;
 
-const createRedisClient = ({
+const createRedisClient = (socketPath: string, {
     onConnect,
     onError,
     onEnd
 }: RedisClientCallbacks = {}) => {
-    const socketPath = process.env.REDIS_SOCKET || '/run/synocached.sock';
     const redisConfig = {
         socket: {
             path: socketPath,

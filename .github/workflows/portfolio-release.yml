@@ -1,0 +1,121 @@
+name: 포트폴리오 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      PORTFOLIO_DEPLOY_HOST:
+        required: true
+      PORTFOLIO_DEPLOY_KEY:
+        required: true
+      PORTFOLIO_KNOWN_HOSTS:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-release
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+
+jobs:
+  verify:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.repository == 'seungwoo505/Portfolio2' || github.repository == 'seungwoo505/portfolio-next')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    outputs:
+      backend: ${{ steps.versions.outputs.backend }}
+      frontend: ${{ steps.versions.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seungwoo505/Portfolio2
+          ref: ${{ github.repository == 'seungwoo505/Portfolio2' && github.sha || 'refs/heads/main' }}
+          path: backend
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seungwoo505/portfolio-next
+          ref: ${{ github.repository == 'seungwoo505/portfolio-next' && github.sha || 'refs/heads/main' }}
+          path: frontend
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: backend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: 검증할 커밋과 Node.js 버전 기록
+        id: versions
+        env:
+          AUTO_DEPLOY: ${{ vars.PORTFOLIO_AUTO_DEPLOY }}
+        run: |
+          echo "backend=$(git -C backend rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "frontend=$(git -C frontend rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 포트폴리오 릴리스"
+            echo "- API $(git -C backend rev-parse HEAD)"
+            echo "- 웹 $(git -C frontend rev-parse HEAD)"
+            echo "- Node.js $(node --version)"
+            if [[ "$AUTO_DEPLOY" != true ]]; then
+              echo "- 자동 배포가 꺼져 있어 검증만 실행합니다."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: API 검사와 테스트
+        working-directory: backend
+        run: |
+          npm ci --include=dev --include=optional
+          npm test
+          npm run check:mcp
+      - name: 프런트 검사와 격리 빌드
+        working-directory: frontend
+        run: |
+          npm ci --include=dev --include=optional
+          npm run lint
+          npm test
+          npm run isolated:build
+
+  deploy:
+    needs: verify
+    if: vars.PORTFOLIO_AUTO_DEPLOY == 'true'
+    environment: production
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seungwoo505/Portfolio2
+          ref: ${{ needs.verify.outputs.backend }}
+          path: backend
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: seungwoo505/portfolio-next
+          ref: ${{ needs.verify.outputs.frontend }}
+          path: frontend
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: backend/.nvmrc
+          package-manager-cache: false
+      - name: 운영용 API와 웹 빌드
+        env:
+          BUILD_API_URL: ${{ vars.PORTFOLIO_BUILD_API_URL || 'https://api.noonday.io' }}
+        run: bash backend/.github/scripts/build-release.sh
+      - name: OCI에 릴리스 전달 및 서비스 상태 확인
+        env:
+          DEPLOY_HOST: ${{ secrets.PORTFOLIO_DEPLOY_HOST }}
+          DEPLOY_KEY: ${{ secrets.PORTFOLIO_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PORTFOLIO_KNOWN_HOSTS }}
+          BACKEND_SHA: ${{ needs.verify.outputs.backend }}
+          FRONTEND_SHA: ${{ needs.verify.outputs.frontend }}
+        run: bash backend/.github/scripts/send-release.sh

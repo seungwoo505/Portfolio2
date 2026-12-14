@@ -1,3 +1,5 @@
+const { MAX_FEATURED } = require('../../utils/contribution-showcase');
+
 const swaggerInfo = {
     title: "Portfolio API",
     version: "2.1.0",
@@ -77,14 +79,32 @@ const contributionProperties = {
     status: { type: "string", enum: ["open", "merged", "closed"] }
 };
 
-const contributionResponse = (description, data) => ({
+const contributionLink = {
+    type: 'object', additionalProperties: false, required: ['pulls_url', 'project_name'],
+    properties: {
+        pulls_url: { type: 'string', maxLength: 512, description: 'GitHub 저장소의 작성자별 전체 PR 주소. 빈 값이면 링크를 숨깁니다.' },
+        project_name: { type: 'string', maxLength: 40, description: '전체 PR 버튼에 표시할 프로젝트명' }
+    }
+};
+const contributionShowcase = {
+    ...contributionLink, required: [...contributionLink.required, 'featured_ids'],
+    properties: {
+        ...contributionLink.properties,
+        featured_ids: {
+            type: 'array', maxItems: MAX_FEATURED, uniqueItems: true, items: { type: 'integer', minimum: 1, maximum: 4294967295 },
+            description: '홈 표시 순서대로 선택한 기여 ID. 빈 배열이면 개별 기여를 표시하지 않습니다.'
+        }
+    }
+};
+
+const contributionResponse = (description, data, extra = {}) => ({
     description,
     content: {
         "application/json": {
             schema: {
                 type: "object",
-                required: ["success", "data"],
-                properties: { success: { type: "boolean", enum: [true] }, data }
+                required: ["success", "data", ...Object.keys(extra)],
+                properties: { success: { type: "boolean", enum: [true] }, data, ...extra }
             }
         }
     }
@@ -93,7 +113,11 @@ const contributionItem = { $ref: "#/components/schemas/Contribution" };
 
 const swaggerComponents = {
     responses: {
-        ContributionList: contributionResponse("기여 목록", { type: "array", items: contributionItem }),
+        ContributionList: contributionResponse('관리 목록과 홈 설정. 저장 전 설정은 null입니다.',
+            { type: 'array', items: contributionItem }, { showcase: { ...contributionShowcase, nullable: true } }),
+        FeaturedContributions: contributionResponse('홈 대표 기여와 전체 PR 링크',
+            { type: 'array', maxItems: MAX_FEATURED, items: contributionItem }, { showcase: contributionLink }),
+        ContributionShowcaseSaved: contributionResponse('저장된 홈 설정', { $ref: '#/components/schemas/ContributionShowcase' }),
         ContributionSaved: contributionResponse("저장된 기여", contributionItem),
         ContributionError: {
             description: "요청 처리 실패",
@@ -109,6 +133,7 @@ const swaggerComponents = {
         }
     },
     schemas: {
+        ContributionShowcase: contributionShowcase,
         ContributionInput: {
             type: "object", minProperties: 1, additionalProperties: false, properties: contributionProperties
         },

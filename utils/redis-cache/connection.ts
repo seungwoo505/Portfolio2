@@ -32,8 +32,8 @@ class RedisCacheConnection {
         });
     }
 
-    createClient(): RedisClientLike {
-        return createRedisClient({
+    createClient(socketPath: string): RedisClientLike {
+        return createRedisClient(socketPath, {
             onConnect: () => {
                 this.isConnected = true;
             },
@@ -56,6 +56,9 @@ class RedisCacheConnection {
             return true;
         }
 
+        const socketPath = process.env.REDIS_SOCKET?.trim();
+        if (!socketPath) return false;
+
         const now = Date.now();
         if (!force && this.lastConnectAttemptAt && now - this.lastConnectAttemptAt < this.retryDelayMs) {
             return false;
@@ -65,7 +68,7 @@ class RedisCacheConnection {
         this.connectPromise = (async () => {
             try {
                 if (!this.client) {
-                    this.client = this.createClient();
+                    this.client = this.createClient(socketPath);
                 }
 
                 await this.client.connect();

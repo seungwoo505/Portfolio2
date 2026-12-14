@@ -15,7 +15,7 @@ const createFixture = names => createContentTagFixture('projects', {
     skills: new Map(names.map((name, index) => [index + 9, { id: index + 9, name }]))
 });
 
-// Node 20 CI에서도 항상 실행하며 실제 모델의 SQL/바인딩 아래 DB 상태만 대체한다.
+// 실제 모델의 SQL과 바인딩을 유지하고 DB 상태만 대체한다.
 // 쉼표 분리, 정렬 누락, 1024자 집계 제한 또는 항목별 조회가 되돌아오면 실패한다.
 for (const method of ['getAll', 'getWithFilters', 'getFeatured']) {
     test(`projects.${method}: 스킬명을 상세와 동일하게 보존하고 이름순으로 반환한다`, async () => {

@@ -41,7 +41,7 @@ const router = express.Router();
  *                 type: string
  *                 minLength: 1
  *                 example: work
- *                 description: 경력 유형. work, education, volunteer, certification 등의 문자열
+ *                 description: work, education, volunteer, certification 중 선택합니다. 기존 project 항목은 유형을 유지할 수 있습니다.
  *               title:
  *                 type: string
  *                 minLength: 1
@@ -244,7 +244,8 @@ router.put('/experiences/:id',
             }
 
             const body = getExperiencePayload(req);
-            const validationError = validateExperiencePayload(body);
+            const existingExperience = await Experiences.getById(id);
+            const validationError = validateExperiencePayload(body, existingExperience);
             if (validationError) {
                 return res.status(400).json({
                     success: false,
@@ -252,7 +253,6 @@ router.put('/experiences/:id',
                 });
             }
 
-            const existingExperience = await Experiences.getById(id);
             if (!existingExperience) {
                 return res.status(404).json({
                     success: false,

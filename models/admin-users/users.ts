@@ -74,7 +74,7 @@ module.exports = {
      * @returns {Promise<any>} 처리 결과
      */
     async create(data, { returnRecord = false } = {}) {
-        const { username, email, password, full_name = null, role = 'admin' } = data;
+        const { username, email, password, full_name = null, role = 'admin', is_active = true } = data;
         assertPasswordByteLimit(password);
 
         const password_hash = await bcrypt.hash(password, 10);
@@ -82,9 +82,9 @@ module.exports = {
             const db = createQueryContext(connection);
             await assertIdentifiersAvailable(db, username, email);
             const result = await db.query(`
-                INSERT INTO admin_users (username, email, password_hash, full_name, role)
-                VALUES (?, ?, ?, ?, ?)
-            `, [username, email, password_hash, full_name, role]);
+                INSERT INTO admin_users (username, email, password_hash, full_name, role, is_active)
+                VALUES (?, ?, ?, ?, ?, ?)
+            `, [username, email, password_hash, full_name, role, is_active]);
             return returnRecord ? requireCreatedRecord(await this.getById(result.insertId, db)) : result.insertId;
         });
     },

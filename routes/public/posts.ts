@@ -30,6 +30,13 @@ router.use('/posts', preventContentCaching);
  *     description: 게시된 글만 반환합니다. data의 tags는 태그 이름 배열이며 pagination은 최상위 필드입니다.
  *     parameters:
  *       - in: query
+ *         name: view
+ *         required: false
+ *         description: list로 지정하면 검색용 텍스트를 유지하고 중복된 편집 원본을 생략합니다.
+ *         schema:
+ *           type: string
+ *           enum: [list]
+ *       - in: query
  *         name: page
  *         required: false
  *         description: 페이지 번호. 범위를 벗어난 정수는 1~10000으로 보정하고, 정수가 아니면 1을 사용합니다.
@@ -636,6 +643,12 @@ router.use('/posts', preventContentCaching);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
+function postListItem({ content_json, content_html, content, ...post }) {
+    // 텍스트가 없는 이전 형식의 글도 본문 검색이 가능하도록 원본 한 가지를 남긴다.
+    if (post.content_text?.trim()) return post;
+    return content_html ? { ...post, content_html } : { ...post, content };
+}
+
 router.get('/posts', async (req: Request, res: Response) => {
     try {
         const filters = buildPostFilters(req.query);
@@ -647,7 +660,8 @@ router.get('/posts', async (req: Request, res: Response) => {
             loadTotal: () => BlogPosts.getCountWithFilters(filters)
         });
 
-        return sendSuccess(res, data.items, {
+        const items = req.query.view === 'list' ? data.items.map(postListItem) : data.items;
+        return sendSuccess(res, items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
     } catch (error) {

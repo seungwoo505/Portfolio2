@@ -17,6 +17,9 @@ const redisCacheModulePaths = [
     ['utils', 'redis-cache', 'stats.ts']
 ];
 
+const testSocket = 'fixture-redis.sock';
+test.beforeEach(() => { process.env.REDIS_SOCKET = testSocket; });
+
 const createRedisCacheFixture = ({ connectError = null, infoError = null } = {}) => {
     clearRootModules([
         ...redisCacheModulePaths,
@@ -96,6 +99,17 @@ test('RedisCache does not connect at import time and lazily connects on use', as
     assert.deepEqual(value, { ok: true });
     assert.equal(fixture.calls.createClient, 1);
     assert.equal(fixture.calls.connect, 1);
+    assert.equal(fixture.calls.config.socket.path, testSocket);
+});
+
+test('Redis 소켓을 지정하지 않으면 모니터링은 연결을 시도하지 않고 미연결 상태를 반환한다', async () => {
+    delete process.env.REDIS_SOCKET;
+    const fixture = createRedisCacheFixture();
+
+    assert.deepEqual(await fixture.redisCache.getStats(), { connected: false });
+    assert.equal(await fixture.redisCache.ping(), false);
+    assert.equal(fixture.calls.createClient, 0);
+    assert.equal(fixture.calls.connect, 0);
 });
 
 test('RedisCache uses redis v5 socket reconnectStrategy', async () => {

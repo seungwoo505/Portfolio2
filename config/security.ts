@@ -94,6 +94,8 @@ const configureSecurityMiddleware = (app: any): void => {
     const allowedOrigins = getDevelopmentOrigins(parseHttpUrl(process.env.LOCALHOST));
     const deploymentUrl = parseHttpUrl(process.env.MY_HOST);
     if (deploymentUrl) allowedOrigins.push(deploymentUrl.origin);
+    const additionalUrl = parseHttpUrl(process.env.CORS_ADDITIONAL_ORIGIN);
+    if (additionalUrl?.protocol === 'https:') allowedOrigins.push(additionalUrl.origin);
     app.use(
         cors({
             origin: allowedOrigins,
@@ -135,7 +137,10 @@ const mountStaticAssets = (app: any): void => {
         dotfiles: "deny",
         immutable: true,
         index: false,
-        maxAge: "1y"
+        maxAge: "1y",
+        setHeaders: (res: Response) => {
+            res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+        }
     }));
 };
 

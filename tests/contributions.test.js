@@ -24,13 +24,15 @@ test('등록할 때 필수 필드와 안전한 링크·상태·길이를 확인�
     assert.deepEqual(readPayload({ body: { title: ' 새 제목 ' } }, true).data, { title: '새 제목' });
 });
 
-test('관리자 변경 후 공개 목록 캐시를 갱신하고 같은 PR의 중복 등록을 거부한다', async () => {
+test('관리자 변경 후 공개 목록을 갱신하고 같은 PR의 중복 등록을 거부한다', async () => {
     stubRootModule(['log.ts'], createNoopLogger());
     const CacheUtils = require('../utils/cache/index.ts');
     CacheUtils.flush();
     let rows = [{ id: 1, ...example }];
     const Contributions = {
         getAll: async () => rows,
+        getShowcase: async () => null,
+        getFeatured: async () => rows.slice(0, 3),
         create: async data => {
             if (rows.some(row => row.pr_url === data.pr_url)) {
                 throw Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' });

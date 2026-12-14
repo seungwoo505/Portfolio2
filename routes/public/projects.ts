@@ -29,6 +29,13 @@ router.use('/projects', preventContentCaching);
  *     description: 게시된 프로젝트만 반환합니다. data의 skills와 tags는 이름 배열, images는 이미지 URL 배열이며 pagination은 최상위 필드입니다.
  *     parameters:
  *       - in: query
+ *         name: view
+ *         required: false
+ *         description: list로 지정하면 갤러리와 편집 원본을 제외하고 본문은 최대 160자의 미리보기로 제공합니다.
+ *         schema:
+ *           type: string
+ *           enum: [list]
+ *       - in: query
  *         name: page
  *         required: false
  *         description: 페이지 번호. 범위를 벗어난 정수는 1~10000으로 보정하고, 정수가 아니면 1을 사용합니다.
@@ -490,6 +497,21 @@ router.use('/projects', preventContentCaching);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
+function projectListItem({
+    content_json, content_html, content, content_text, images, detailed_description, long_description, ...project
+}) {
+    if (project.excerpt?.trim() || project.description?.trim()) return project;
+    const legacy = content_html || content || detailed_description || long_description || '';
+    const preview = content_text?.trim() || legacy
+        .replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+        .replace(/<\/?(?:br|p|div|li|h[1-6]|tr|td)\b[^>]*>/gi, ' ')
+        .replace(/<\/?[a-z][^>]*>/gi, '')
+        .replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&(?:apos|#39);/gi, "'")
+        .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&')
+        .replace(/\s+/g, ' ').trim();
+    return { ...project, content_text: preview.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '') };
+}
+
 router.get('/projects', async (req: Request, res: Response) => {
     try {
         const filters = buildProjectFilters(req.query);
@@ -501,7 +523,8 @@ router.get('/projects', async (req: Request, res: Response) => {
             loadTotal: () => Projects.getCountWithFilters(filters)
         });
 
-        return sendSuccess(res, data.items, {
+        const items = req.query.view === 'list' ? data.items.map(projectListItem) : data.items;
+        return sendSuccess(res, items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
     } catch (error) {
