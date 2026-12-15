@@ -18,7 +18,7 @@ const siteSettingsModules = [
     ['models', 'site-settings', 'writes.ts']
 ];
 
-const loadSiteSettingsFixture = (existing = null) => {
+const loadSiteSettingsFixture = (existing = null, previous = null) => {
     clearRootModules([
         ...siteSettingsModules,
         ['models', 'db-utils.ts']
@@ -36,7 +36,10 @@ const loadSiteSettingsFixture = (existing = null) => {
             const { sql } = recordOperation(query, params);
 
             if (sql.startsWith('select * from site_settings')) {
-                if (sql.includes('for update')) return [[...(existing ? [existing] : [])]];
+                if (sql.includes('for update')) {
+                    const found = previous?.setting_key === params[0] ? previous : existing;
+                    return [found ? [found] : []];
+                }
                 if (existing) return [[{ setting_key: params[0], ...existing }]];
                 return [[{
                     setting_key: params[0],
@@ -139,6 +142,37 @@ test('값만 바꾸면 기존 설정의 숫자 타입과 공개 여부를 보존
     await fixture.SiteSettings.setMany(normalized.settings);
     const insert = fixture.operations.find(operation => operation.sql.startsWith('insert'));
     assert.deepEqual(insert.params.slice(0, 4), ['page_size', '20', 'number', 1]);
+});
+
+test('기능 설정도 값만 수정하면 비공개·공개 상태를 바꾸지 않는다', async () => {
+    const { normalizeSettingsPayload } = require('../routes/admin/settings/validation.ts');
+    for (const [key, value, visible] of [['contact_phone', '02-123-1234', 1], ['primary_color', '#112233', 0], ['enable_rss', true, 0]]) {
+        const fixture = loadSiteSettingsFixture({ setting_type: typeof value, is_public: visible });
+        const normalized = normalizeSettingsPayload({ [key]: { value } });
+        await fixture.SiteSettings.setMany(normalized.settings);
+        const insert = fixture.operations.find(operation => operation.sql.startsWith('insert'));
+        assert.equal(insert.params[3], visible);
+    }
+});
+
+test('예전 설정이 비공개라면 최초 활성화 시 값만 보내도 비공개를 유지한다', async () => {
+    const fixture = loadSiteSettingsFixture(null, { setting_key: 'enable_rss', is_public: 0 });
+    await fixture.SiteSettings.setMany({ enable_rss: { value: true, type: 'boolean' } });
+    const insert = fixture.operations.find(operation => operation.sql.startsWith('insert'));
+    assert.equal(Boolean(insert.params[3]), false);
+});
+
+test('세션 제한을 늘리거나 해제할 때 이전 기준으로 만료된 세션은 되살리지 않는다', async () => {
+    for (const minutes of [0, 60, 10]) {
+        const fixture = loadSiteSettingsFixture({ setting_value: '20', setting_type: 'number', is_public: 0 });
+        await fixture.SiteSettings.setMany({ session_timeout: { value: minutes, type: 'number' } });
+        const revocation = fixture.operations.find(operation => operation.sql.startsWith('update admin_sessions'));
+        if (minutes === 10) assert.equal(revocation, undefined);
+        else {
+            assert.deepEqual(revocation.params, [20]);
+            assert.match(revocation.sql, /revoked_at is null.*created_at/);
+        }
+    }
 });
 
 test('타입을 생략해도 기존 숫자 설정에 빈 값을 저장할 수 없다', async () => {

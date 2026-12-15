@@ -30,7 +30,7 @@ const createUploadError = (message: string, code: string, statusCode = 400): Upl
     return error;
 };
 
-const validateImageFile = (file: UploadFileLike): ImageType => {
+const validateImageFile = (file: UploadFileLike, allowed?: string[]): ImageType => {
     const imageType = allowedImageTypes.get(file?.mimetype || '');
     if (!imageType) {
         throw createUploadError('지원되지 않는 이미지 형식입니다.', 'UNSUPPORTED_IMAGE_TYPE');
@@ -41,6 +41,10 @@ const validateImageFile = (file: UploadFileLike): ImageType => {
         throw createUploadError('이미지 MIME 타입과 파일 확장자가 일치하지 않습니다.', 'INVALID_IMAGE_EXTENSION');
     }
 
+    const format = imageType.extension === '.jpg' ? 'jpeg' : imageType.extension.slice(1);
+    if (allowed != null && (!Array.isArray(allowed) || !allowed.includes(format))) {
+        throw createUploadError('관리자 설정에서 허용하지 않은 이미지 형식입니다.', 'UNSUPPORTED_IMAGE_TYPE');
+    }
     return imageType;
 };
 

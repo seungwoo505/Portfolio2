@@ -49,6 +49,7 @@ const loadUploadsRoute = (filePath, options = {}) => {
         verboseDebug: () => {},
         buildErrorLog: (error) => ({ error: error.message })
     });
+    stubRootModule(['models', 'site-settings.ts'], { getValue: async () => null });
     stubRootModule(['utils', 'upload.ts'], {
         uploadImage: options.uploadImage || ((_req, _res, next) => next()),
         getUploadedImagePath: () => filePath,

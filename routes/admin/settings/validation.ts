@@ -1,5 +1,6 @@
 const { toBooleanOrNull } = require('../../../utils/filter-values');
 const { normalizeSettingValue } = require('../../../utils/setting-values');
+const { validateFeature } = require('../../../utils/site-features');
 const { SHOWCASE_KEY } = require('../../../utils/contribution-showcase');
 
 const allowedSettingTypes = new Set(['string', 'number', 'boolean', 'json']);
@@ -44,13 +45,16 @@ const normalizeSettingConfig = (key, config) => {
 
     let isPublic;
     if (hasOwn(config, 'is_public')) {
-        isPublic = toBooleanOrNull(config.is_public);
+        isPublic = Array.isArray(config.is_public) ? null : toBooleanOrNull(config.is_public);
         if (isPublic === null) {
             return {
                 error: `${settingKey} 공개 여부는 boolean이어야 합니다.`
             };
         }
     }
+
+    const feature = validateFeature(settingKey, config.value, isPublic);
+    if (feature?.error) return feature;
 
     let description;
     if (hasOwn(config, 'description')) {
@@ -68,6 +72,7 @@ const normalizeSettingConfig = (key, config) => {
             value,
             type,
             is_public: isPublic,
+            ...feature?.config,
             description
         }
     };
@@ -81,6 +86,7 @@ const normalizeSettingsPayload = (settings) => {
     }
 
     const normalizedEntries = [];
+    const keys = new Set();
     for (const [key, config] of Object.entries(settings)) {
         const result = normalizeSettingConfig(key, config);
         if (result.error) {
@@ -89,6 +95,9 @@ const normalizeSettingsPayload = (settings) => {
             };
         }
 
+        const name = result.key.toLowerCase();
+        if (keys.has(name)) return { error: '같은 설정을 두 번 보낼 수 없습니다.' };
+        keys.add(name);
         normalizedEntries.push([result.key, result.config]);
     }
 

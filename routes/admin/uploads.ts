@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { logger, verboseDebug, buildErrorLog } = require('./common');
 const { authenticateToken, requirePermission, logActivity } = require('../../middleware/auth');
+const SiteSettings = require('../../models/site-settings');
 const { uploadImage } = require('../../utils/upload');
 const {
     buildUploadedImageData,
@@ -153,6 +154,10 @@ router.post('/upload/image',
     authenticateToken,
     requirePermission('files.create'),
     logActivity('upload_image'),
+    async (req, res, next) => {
+        res.locals.allowedImageTypes = await SiteSettings.getValue('allowed_file_types');
+        next();
+    },
     uploadImage,
     async (req, res) => {
         try {

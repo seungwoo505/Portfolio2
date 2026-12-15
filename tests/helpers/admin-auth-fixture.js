@@ -19,6 +19,7 @@ const adminUsersModules = [
     ['models', 'admin-users', 'index.ts'],
     ['models', 'admin-users', 'common.ts'],
     ['models', 'admin-users', 'auth.ts'],
+    ['models', 'admin-users', 'two-factor.ts'],
     ['models', 'admin-users', 'tokens.ts'],
     ['models', 'admin-users', 'sessions.ts'],
     ['models', 'admin-users', 'users.ts'],
@@ -118,10 +119,14 @@ const createAdminUsersFixture = async ({ password = 'correct-password', hooks = 
             if (sql.includes('failed_login_attempts = 0')) {
                 adminUser.failed_login_attempts = 0;
                 adminUser.locked_until = null;
-            } else if (sql.includes('failed_login_attempts = failed_login_attempts + 1')) {
+            } else if (sql.includes('failed_login_attempts + 1')) {
                 // MySQL 단일 테이블 UPDATE는 앞에서 증가한 값을 뒤 CASE에서 읽는다.
+                if (adminUser.locked_until && databaseTime(adminUser.locked_until) <= databaseNow()) {
+                    adminUser.failed_login_attempts = 0;
+                    adminUser.locked_until = null;
+                }
                 adminUser.failed_login_attempts += 1;
-                const threshold = Number(sql.match(/when failed_login_attempts >= (\d+)/)?.[1]);
+                const threshold = Number(sql.match(/\), (\d+)\) then date_add/)?.[1]);
                 if (adminUser.failed_login_attempts >= threshold) {
                     adminUser.locked_until = new Date(databaseNow() + 30 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
                 }
@@ -234,6 +239,7 @@ const createAdminUsersFixture = async ({ password = 'correct-password', hooks = 
         if (sql.includes('join admin_role_permissions')) return [{ name: 'dashboard.read', resource: 'dashboard', action: 'read' }];
         if (sql.includes('join admin_user_permissions')) return [];
 
+        if (sql.includes('from admin_totp')) return [];
         if (sql.includes('from admin_sessions')) {
             const session = sessions.find((item) => (
                 item.session_id === params[0]

@@ -55,9 +55,9 @@ const storage = multer.diskStorage({
     }
 });
 
-const fileFilter = (_req: Request, file: Express.Multer.File, cb: MulterCallback) => {
+const fileFilter = (req: Request, file: Express.Multer.File, cb: MulterCallback) => {
     try {
-        validateImageFile(file);
+        validateImageFile(file, req.res?.locals.allowedImageTypes);
         cb(null, true);
     } catch (error) {
         cb(error as UploadError, false);

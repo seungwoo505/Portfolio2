@@ -8,5 +8,6 @@ const router: Router = express.Router();
 
 router.use(sessionRoutes);
 router.use(profileRoutes);
+router.use(require('./two-factor'));
 
 module.exports = router;

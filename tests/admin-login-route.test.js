@@ -57,6 +57,29 @@ test('admin login returns a generic failure message', async () => {
     assert.equal(logCalls.length, 1);
 });
 
+test('인증 코드 대기만 실패 기록에서 제외하고 틀린 코드는 같은 화면에서 다시 입력한다', async () => {
+    const failures = [];
+    const router = loadAuthRoute({
+        AdminUsers: {
+            login: async (_name, _password, _ip, _ua, { otp }) => {
+                if (!otp) throw Object.assign(new AuthenticationError('코드를 입력하세요.'), { needsOtp: true });
+                throw Object.assign(new AuthenticationError('코드를 확인해 주세요.'), { invalidOtp: true });
+            }
+        },
+        AdminActivityLogs: { log: async (...args) => failures.push(args) }
+    });
+    for (const otp of [undefined, 'invalid']) {
+        const { status, body } = await requestJson(router, '/login', {
+            method: 'POST', body: { username: 'admin', password: 'valid', otp }
+        });
+        assert.equal(status, 401);
+        assert.equal(body.needsOtp, true);
+        assert.equal(body.data, undefined);
+        assert.equal(failures.length, otp ? 1 : 0);
+        assert.equal(body.message, otp ? '코드를 확인해 주세요.' : '코드를 입력하세요.');
+    }
+});
+
 test('admin login succeeds even when activity logging fails', async () => {
     const router = loadAuthRoute({
         AdminUsers: {

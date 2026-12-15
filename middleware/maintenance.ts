@@ -1,0 +1,17 @@
+import type { NextFunction, Request, Response } from 'express';
+
+const SiteSettings = require('../models/site-settings');
+
+async function maintenance(req: Request, res: Response, next: NextFunction) {
+    if (await SiteSettings.getValue('maintenance_mode') !== true) return next();
+    res.set('Cache-Control', 'no-store');
+    if (req.method === 'GET' || req.method === 'HEAD') {
+        if (/^\/settings\/?$/i.test(req.path)) return res.json({ success: true, data: { maintenance_mode: true } });
+        // 배포 상태 확인에 쓰는 공개 목록은 점검 중에도 빈 목록으로 응답한다.
+        if (/^\/projects\/?$/i.test(req.path)) return res.json({ success: true, data: [], maintenance: true });
+    }
+    res.set('Retry-After', '300');
+    return res.status(503).json({ success: false, message: '사이트를 점검하고 있습니다. 잠시 후 다시 방문해 주세요.' });
+}
+
+module.exports = { maintenance };

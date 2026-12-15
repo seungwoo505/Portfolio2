@@ -29,7 +29,7 @@ const getErrorMessage = (error: unknown): string => (
  *     tags:
  *       - Admin - Auth
  *     security: []
- *     description: 사용자명 또는 이메일과 비밀번호로 로그인합니다. 비밀번호는 UTF-8 기준 72바이트 이하여야 합니다. 실패 사유는 공통 인증 실패 메시지로 반환합니다.
+ *     description: 사용자명 또는 이메일과 비밀번호로 로그인합니다. 비밀번호는 UTF-8 기준 72바이트 이하여야 합니다. 2단계 인증이 필요한 경우 needsOtp가 true인 401 응답을 받습니다. 같은 로그인 정보에 인증 앱 코드 또는 복구 코드를 추가해 다시 요청하세요.
  *     requestBody:
  *       required: true
  *       content:
@@ -50,7 +50,7 @@ const getErrorMessage = (error: unknown): string => (
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *       '401':
- *         description: 로그인 자격 증명이 유효하지 않거나 계정이 잠김
+ *         description: 추가 인증 필요, 인증 실패 또는 계정 잠김
  *         content:
  *           application/json:
  *             schema:
@@ -93,7 +93,7 @@ router.post('/login', async (req: Request, res: Response) => {
             password,
             req.ip,
             req.headers['user-agent'],
-            { includePermissions: true, beginWrite: () => beginRequestWrite(req, res) }
+            { includePermissions: true, otp: body.otp, beginWrite: () => beginRequestWrite(req, res) }
         );
 
         await logAuthActivitySafe(req, {
@@ -123,6 +123,10 @@ router.post('/login', async (req: Request, res: Response) => {
             logger.error('관리자 로그인 처리 오류', buildErrorLog(error, req));
             return res.status(500).json({ success: false, message: '로그인 처리 중 오류가 발생했습니다.' });
         }
+        if (error.needsOtp) {
+            res.locals.needsOtp = true;
+            return res.status(401).json({ success: false, needsOtp: true, message: error.message });
+        }
         await logAuthActivitySafe(req, {
             action: 'admin_login_failed',
             details: `${username || 'unknown'} 로그인 실패`
@@ -141,6 +145,9 @@ router.post('/login', async (req: Request, res: Response) => {
         }));
 
         if (!isRequestActive()) return;
+        if (error.invalidOtp) {
+            return res.status(401).json({ success: false, needsOtp: true, message: error.message });
+        }
         res.status(401).json({
             success: false,
             message: genericLoginFailureMessage

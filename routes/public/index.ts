@@ -19,6 +19,7 @@ router.use(skillsRoutes);
 router.use(projectsRoutes);
 router.use(contributionsRoutes);
 router.use(postsRoutes);
+router.use(require('./comments'));
 router.use(tagsRoutes);
 router.use(experiencesRoutes);
 router.use(interestsRoutes);

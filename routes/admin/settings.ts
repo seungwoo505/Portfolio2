@@ -171,6 +171,7 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *               $ref: '#/components/schemas/ErrorResponse'
  */
 router.get('/settings', authenticateToken, requirePermission('settings.read'), async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
         const settings = await SiteSettings.getAllSettings();
 

@@ -98,6 +98,7 @@ const createServerRateLimiter = ({
     },
     standardHeaders: true,
     legacyHeaders: false,
+    requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.locals.needsOtp === true,
     skip,
     skipSuccessfulRequests,
     handler: createRateLimitHandler({
@@ -164,6 +165,14 @@ const loginLimiter = createServerRateLimiter({
     skipSuccessfulRequests: true
 });
 
+const commentLimiter = createServerRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    error: "댓글 작성 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+    logMessage: "Comment rate limit exceeded",
+    retryAfterSeconds: 15 * 60
+});
+
 const contactLimiter = createServerRateLimiter({
     windowMs: 15 * 60 * 1000,
     max: CONTACT_RATE_LIMIT_MAX,
@@ -181,5 +190,6 @@ module.exports = {
     aiLimiter,
     monitoringLimiter,
     loginLimiter,
+    commentLimiter,
     contactLimiter
 };

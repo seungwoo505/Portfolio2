@@ -204,7 +204,8 @@ const swaggerComponents = {
                 password: {
                     type: "string",
                     example: "StrongAdminPass!2026"
-                }
+                },
+                otp: { type: "string", description: "2단계 인증 사용 시 인증 앱 코드 또는 복구 코드", writeOnly: true }
             }
         },
         LoginResponse: {

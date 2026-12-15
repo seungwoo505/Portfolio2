@@ -3,7 +3,6 @@ const {
     crypto,
     createQueryContext,
     defaultQueryContext,
-    executeQuery,
     executeQuerySingle,
     executeTransaction,
     logger
@@ -22,7 +21,7 @@ module.exports = {
      * @param {*} userAgent 입력값
      * @returns {Promise<any>} 처리 결과
      */
-    async login(username, password, ipAddress, userAgent, { includePermissions = false, beginWrite = () => true } = {}) {
+    async login(username, password, ipAddress, userAgent, { includePermissions = false, beginWrite = () => true, otp = undefined } = {}) {
         logger.auth('로그인 시도', null, { username, ipAddress, userAgent });
 
         const userRow = await executeQuerySingle(`
@@ -77,6 +76,10 @@ module.exports = {
                 throw new AuthenticationError('비밀번호가 올바르지 않습니다.');
             }
 
+            if (!await this.checkLoginFactor(db, currentUser.id, otp)) {
+                if (beginWrite()) await this.incrementFailedAttempts(currentUser.id, db);
+                return null;
+            }
             const permissions = includePermissions
                 ? await this.getUserPermissions(currentUser.id, { db, user: currentUser, strict: true })
                 : undefined;
@@ -103,6 +106,9 @@ module.exports = {
             };
         });
 
+        if (!result) {
+            throw Object.assign(new AuthenticationError('인증 코드가 올바르지 않거나 이미 사용되었습니다.'), { invalidOtp: true });
+        }
         logger.auth('로그인 성공', result.user, { ipAddress });
 
         return result;
@@ -113,16 +119,19 @@ module.exports = {
      * @param {*} id 입력값
      * @returns {Promise<any>} 처리 결과
      */
-    async incrementFailedAttempts(id) {
+    async incrementFailedAttempts(id, db = defaultQueryContext) {
         // 단일 테이블 UPDATE의 CASE는 앞에서 증가한 실패 횟수로 평가된다.
-        await executeQuery(`
+        await db.query(`
             UPDATE admin_users
-            SET failed_login_attempts = failed_login_attempts + 1,
+            SET failed_login_attempts = IF(locked_until <= NOW(), 1, failed_login_attempts + 1),
                 locked_until = CASE
-                    WHEN failed_login_attempts >= 5 THEN DATE_ADD(NOW(), INTERVAL 30 MINUTE)
-                    ELSE locked_until
+                    WHEN failed_login_attempts >= COALESCE((
+                        SELECT CAST(setting_value AS UNSIGNED) FROM site_settings
+                        WHERE setting_key = 'feature.max_login_attempts' AND setting_value REGEXP '^([3-9]|10)$'
+                    ), 5) THEN DATE_ADD(NOW(), INTERVAL 30 MINUTE)
+                    ELSE NULL
                 END
-            WHERE id = ?
+            WHERE id = ? AND (locked_until IS NULL OR locked_until <= NOW())
         `, [id]);
     },
 

@@ -4,6 +4,7 @@ const router = express.Router();
 router.use(require('./auth'));
 router.use(require('./users'));
 router.use(require('./blog'));
+router.use(require('./comments'));
 router.use(require('./projects'));
 router.use(require('./contributions'));
 router.use(require('./profile'));

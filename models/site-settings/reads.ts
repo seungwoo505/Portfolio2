@@ -2,6 +2,7 @@ const {
     executeQuery,
     executeQuerySingle
 } = require('./common');
+const { storageKey, activeSettings } = require('../../utils/site-features');
 const { parseSettingValue } = require('./values');
 
 module.exports = {
@@ -12,7 +13,8 @@ module.exports = {
      */
     async getAll(public_only = false) {
         const whereClause = public_only ? 'WHERE is_public = TRUE' : '';
-        return await executeQuery(`SELECT * FROM site_settings ${whereClause} ORDER BY setting_key ASC`);
+        const rows = await executeQuery(`SELECT * FROM site_settings ${whereClause} ORDER BY setting_key ASC`);
+        return activeSettings(rows, public_only);
     },
 
     /**
@@ -21,7 +23,8 @@ module.exports = {
      * @returns {Promise<any>} 처리 결과
      */
     async get(key) {
-        return await executeQuerySingle('SELECT * FROM site_settings WHERE setting_key = ?', [key]);
+        if (String(key).toLowerCase() === 'enable_2fa') return null;
+        return await executeQuerySingle('SELECT * FROM site_settings WHERE setting_key = ?', [storageKey(key)]);
     },
 
     async getValue(key) {
@@ -49,6 +52,7 @@ module.exports = {
         return Object.fromEntries(settings.map(setting => [
             setting.setting_key, {
                 value: parseSettingValue(setting),
+                ...(setting.inactive ? { inactive: true } : {}),
                 type: setting.setting_type,
                 is_public: setting.is_public,
                 description: setting.description,

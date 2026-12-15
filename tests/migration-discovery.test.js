@@ -10,7 +10,7 @@ const { runMigration } = require('../migrations/init.ts');
 const migrationNames = [
     '001_schema.sql', '002_seed_admin.ts', '003_admin_sessions.sql',
     '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
-    '007_open_source_contributions.ts', '008_seed_node_contribution.ts'
+    '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql'
 ];
 
 const createFixture = (t, { applied = [], failSql } = {}) => {
@@ -63,6 +63,9 @@ test('실제 마이그레이션 진입점은 SQL과 TS 변경을 순서대로 �
         }
     }
     assert.ok(fixture.statements.some(({ sql }) => sql === 'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'));
+    for (const table of ['admin_totp', 'blog_comments']) {
+        assert.equal(fixture.statements.filter(({ sql }) => sql.startsWith('CREATE TABLE IF NOT EXISTS ' + table)).length, 1);
+    }
     const mutations = fixture.statements.filter(({ sql }) => /^(INSERT|ALTER|CREATE TABLE IF NOT EXISTS (?!schema_migrations))/.test(sql)).length;
     await runMigration();
     assert.deepEqual(fixture.recorded, migrationNames);

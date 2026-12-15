@@ -9,6 +9,13 @@ const {
 } = require('./common');
 const { AuthenticationError } = require('../../utils/authentication-error');
 
+// 0 또는 미지정이면 기존 토큰 만료 정책을 그대로 사용한다.
+const withinSessionLifetime = `NOT EXISTS (
+    SELECT 1 FROM site_settings WHERE setting_key = 'feature.session_timeout'
+        AND CAST(setting_value AS UNSIGNED) BETWEEN 5 AND 720
+        AND TIMESTAMPDIFF(MINUTE, admin_sessions.created_at, NOW()) >= CAST(setting_value AS UNSIGNED)
+)`;
+
 module.exports = {
     /**
      * @description 관리자 로그인 세션을 저장한다.
@@ -49,6 +56,7 @@ module.exports = {
             WHERE session_id = ?
                 AND revoked_at IS NULL
                 AND expires_at > NOW()
+                AND ${withinSessionLifetime}
         `, [sessionId]);
     },
 
@@ -122,6 +130,7 @@ module.exports = {
                     AND refresh_token_hash = ?
                     AND revoked_at IS NULL
                     AND expires_at > NOW()
+                    AND ${withinSessionLifetime}
             `, [
                 newRefreshTokenHash,
                 this.getRefreshTokenExpiresAt(),

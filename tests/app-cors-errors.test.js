@@ -6,6 +6,7 @@ const { startRouterServer } = require('./helpers/http-route-server');
 
 process.env.LOCALHOST = 'http://localhost:42345';
 stubRootModule(['log.ts'], createNoopLogger());
+stubRootModule(['models', 'site-settings.ts'], { getValue: async () => false });
 const publicRouter = express.Router();
 publicRouter.post('/probe', (_req, res) => res.json({ success: true }));
 for (const [route, router] of [['public', publicRouter], ['admin', express.Router()], ['monitoring', express.Router()]]) {

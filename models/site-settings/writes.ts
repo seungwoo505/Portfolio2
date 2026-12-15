@@ -5,6 +5,7 @@ const {
     executeTransaction,
     hasOwn
 } = require('./common');
+const { storageKey, defaultVisibility } = require('../../utils/site-features');
 const { serializeSettingValue } = require('./values');
 const { normalizeSettingValue } = require('../../utils/setting-values');
 
@@ -30,8 +31,8 @@ module.exports = {
             ${description !== undefined ? 'description = VALUES(description),' : ''}
             updated_at = NOW()
         `;
-        await db.query(query, [key, stringValue, type, is_public, description ?? null]);
-        return await db.querySingle('SELECT * FROM site_settings WHERE setting_key = ?', [key]);
+        await db.query(query, [storageKey(key), stringValue, type, is_public, description ?? null]);
+        return await db.querySingle('SELECT * FROM site_settings WHERE setting_key = ?', [storageKey(key)]);
     },
 
     /**
@@ -46,13 +47,29 @@ module.exports = {
 
             for (const [key, config] of Object.entries(settings) as Array<[string, Record<string, any>]>) {
                 const existing = await db.querySingle(
-                    'SELECT * FROM site_settings WHERE setting_key = ? FOR UPDATE', [key]
+                    'SELECT * FROM site_settings WHERE setting_key = ? FOR UPDATE', [storageKey(key)]
                 );
                 const type = config.type ?? existing?.setting_type ?? 'string';
-                const isPublic = config.is_public ?? existing?.is_public ?? false;
+                let isPublic = config.is_public ?? (existing ? existing.is_public ?? false : defaultVisibility(key));
+                if (!existing && config.is_public === undefined && defaultVisibility(key)) {
+                    const previous = await db.querySingle(
+                        'SELECT * FROM site_settings WHERE setting_key = ? FOR UPDATE', [key]
+                    );
+                    if (previous) isPublic = previous.is_public ?? false;
+                }
                 const normalized = normalizeSettingValue(key, config.value, type);
                 if (normalized.error) {
                     throw Object.assign(new Error(normalized.error), { code: 'INVALID_SETTING_VALUE' });
+                }
+                const oldLimit = Number(existing?.setting_value);
+                if (key === 'session_timeout' && Number.isInteger(oldLimit) && oldLimit >= 5 && oldLimit <= 720
+                    && (normalized.value === 0 || normalized.value > oldLimit)) {
+                    // 제한 완화 전에 이전 정책으로 이미 만료된 세션을 영구 종료한다.
+                    await db.query(`
+                        UPDATE admin_sessions SET revoked_at = NOW()
+                        WHERE revoked_at IS NULL AND expires_at > NOW()
+                            AND created_at <= DATE_SUB(NOW(), INTERVAL ? MINUTE)
+                    `, [oldLimit]);
                 }
                 const setting = await this.set(
                     key,
@@ -114,7 +131,7 @@ module.exports = {
         }
 
         updateFields.push('updated_at = NOW()');
-        updateValues.push(key);
+        updateValues.push(storageKey(key));
 
         const query = `UPDATE site_settings SET ${updateFields.join(', ')} WHERE setting_key = ?`;
         await executeQuery(query, updateValues);
@@ -127,7 +144,7 @@ module.exports = {
      * @returns {Promise<any>} 처리 결과
      */
     async delete(key) {
-        await executeQuery('DELETE FROM site_settings WHERE setting_key = ?', [key]);
+        await executeQuery('DELETE FROM site_settings WHERE setting_key = ?', [storageKey(key)]);
     },
 
     /**

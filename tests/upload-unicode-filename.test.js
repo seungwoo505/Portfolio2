@@ -12,7 +12,8 @@ const modulePaths = [
     ['utils', 'upload.ts'], ['utils', 'upload', 'index.ts'], ['utils', 'upload', 'storage.ts']
 ];
 
-const startUploads = async t => {
+const startUploads = async (t, types = null) => {
+    stubRootModule(['models', 'site-settings.ts'], { getValue: async key => key === 'allowed_file_types' ? types : null });
     clearRootModules(modulePaths);
     t.after(() => clearRootModules(modulePaths));
     const logger = createNoopLogger();
@@ -55,6 +56,15 @@ const postImage = async (server, filename, type) => {
     const response = await fetch(server.baseUrl + '/upload/image', { method: 'POST', body: form });
     return { status: response.status, body: await response.json() };
 };
+
+test('관리자가 제외한 형식은 파일을 쓰기 전 거부하고 JPEG는 jpg와 jpeg를 허용한다', async t => {
+    const server = await startUploads(t, ['jpeg']);
+    assert.equal((await postImage(server, '제한.png', 'image/png')).status, 400);
+    assert.equal(server.files.size, 0);
+    for (const ext of ['jpg', 'jpeg']) {
+        assert.equal((await postImage(server, '허용.' + ext, 'image/jpeg')).status, 200);
+    }
+});
 
 // latin1으로 multipart filename을 읽으면 originalName과 저장 basename이 모두 깨진다.
 for (const { filename, base } of [{ filename: '프로필.png', base: '프로필' }, { filename: 'profile.png', base: 'profile' }]) {

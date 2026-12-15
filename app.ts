@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 
 const express = require("express");
+const { maintenance } = require("./middleware/maintenance");
 const publicRoutes = require("./routes/public");
 const adminRoutes = require("./routes/admin");
 const monitoringRoutes = require("./routes/monitoring");
@@ -67,7 +68,7 @@ app.get("/health", (_req: Request, res: Response) => {
 });
 
 app.use("/public/contact", contactLimiter);
-app.use("/public", publicReadLimiter, publicRoutes);
+app.use("/public", publicReadLimiter, maintenance, publicRoutes);
 app.use("/admin/login", loginLimiter);
 app.use("/admin/ai", aiLimiter);
 app.use("/admin", adminLimiter, adminRoutes);
