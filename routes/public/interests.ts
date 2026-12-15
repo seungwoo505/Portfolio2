@@ -2,14 +2,8 @@ import type { Request, Response, Router } from 'express';
 
 const express = require('express');
 const Interests = require('../../models/interests');
-const {
-    cacheKey,
-    cached,
-    fail,
-    ok,
-    stableStringify,
-    toStringValue
-} = require('./common');
+const { sendSuccess } = require('../../utils/api-response');
+const { fail, preventContentCaching, toStringValue } = require('./common');
 
 const router: Router = express.Router();
 
@@ -81,15 +75,11 @@ const router: Router = express.Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get('/interests', async (req: Request, res: Response) => {
+router.get('/interests', preventContentCaching, async (req: Request, res: Response) => {
     try {
         const category = toStringValue(req.query.category).trim() || null;
-        const key = cacheKey('interests', stableStringify({ category }));
-        const data = await cached(key, () => (
-            category ? Interests.getByCategory(category) : Interests.getAll()
-        ));
-
-        return ok(res, data);
+        const data = category ? await Interests.getByCategory(category) : await Interests.getAll();
+        return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '관심사 정보를 가져오는데 실패했습니다.');
     }

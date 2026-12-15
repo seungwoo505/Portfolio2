@@ -13,13 +13,17 @@ test('필수 항목만으로 글을 생성할 때 DB에 undefined를 전달하�
     assert.deepEqual(insert.params.slice(12), [null, null, null, null]);
 });
 
-test('공개 글을 다시 저장하는 SQL은 기존 발행일을 보존한다', async () => {
+test('새 글과 초안 공개는 같은 한국 시각을 저장하고 공개 글을 다시 저장하면 발행일을 보존한다', async t => {
     const fixture = createModelFixture(['models', 'blog-posts.ts']);
+    t.mock.method(Date, 'now', () => Date.UTC(2026, 10, 14, 15, 0, 1));
+    await fixture.model._create({ title: '자정 직후', content: '본문', is_published: true });
     await fixture.model._update(10, { content: '수정 본문', is_published: true });
+    const insert = fixture.operations.find(operation => operation.sql.startsWith('insert into blog_posts'));
     const update = fixture.operations.find(operation => operation.sql.startsWith('update blog_posts set'));
 
-    assert.match(update.sql, /published_at = coalesce\(published_at, now\(\)\)/);
-    assert.doesNotMatch(update.sql, /published_at = now\(\)/);
+    assert.equal(insert.params.at(-1), '2026-11-15 00:00:01');
+    assert.match(update.sql, /published_at = coalesce\(published_at, \?\)/);
+    assert.equal(update.params.at(-2), '2026-11-15 00:00:01');
 });
 
 test('비공개 전환 시 발행일을 비우고 일반 수정은 발행일을 건드리지 않는다', async () => {

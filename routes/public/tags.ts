@@ -2,14 +2,12 @@ import type { Request, Response, Router } from 'express';
 
 const express = require('express');
 const Tags = require('../../models/tags');
+const { sendSuccess } = require('../../utils/api-response');
 const {
     badRequest,
-    cacheKey,
-    cached,
     fail,
-    ok,
     parsePagination,
-    stableStringify,
+    preventContentCaching,
     toOptionalBoolean,
     toStringValue
 } = require('./common');
@@ -109,7 +107,7 @@ const router: Router = express.Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get('/tags', async (req: Request, res: Response) => {
+router.get('/tags', preventContentCaching, async (req: Request, res: Response) => {
     try {
         const { limit } = parsePagination(req.query, {
             defaultLimit: 20,
@@ -121,13 +119,8 @@ router.get('/tags', async (req: Request, res: Response) => {
             return badRequest(res, 'popular 값은 boolean이어야 합니다.');
         }
 
-        const popularValue = popular.value === true;
-        const key = cacheKey('tags', stableStringify({ limit, type, popular: popularValue }));
-        const data = await cached(key, () => (
-            popularValue ? Tags.getPopular(limit, { type }) : Tags.getAll({ type })
-        ));
-
-        return ok(res, data);
+        const data = popular.value === true ? await Tags.getPopular(limit, { type }) : await Tags.getAll({ type });
+        return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '태그 정보를 가져오는데 실패했습니다.');
     }

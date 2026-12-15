@@ -100,10 +100,10 @@ const appendProjectFilterConditions = (normalizedFilters) => {
 
 const buildProjectOrderClause = ({ sort, order }) => {
     if (sort === 'display_order') {
-        return 'ORDER BY p.is_featured DESC, p.display_order ASC, p.created_at DESC';
+        return 'ORDER BY p.is_featured DESC, p.display_order ASC, p.created_at DESC, p.id DESC';
     }
 
-    return `ORDER BY p.is_featured DESC, p.${sort} ${order.toUpperCase()}`;
+    return `ORDER BY p.is_featured DESC, p.${sort} ${order.toUpperCase()}, p.id DESC`;
 };
 
 module.exports = {

@@ -1,4 +1,5 @@
 import type { Request, Response, Router } from 'express';
+import { publicContentDates } from '../../utils/content-dates';
 
 const express = require('express');
 const BlogPosts = require('../../models/blog-posts');
@@ -167,15 +168,15 @@ router.use('/posts', preventContentCaching);
  *                             nullable: true
  *                           published_at:
  *                             type: string
- *                             description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                             format: date-time
  *                             nullable: true
  *                           created_at:
  *                             type: string
- *                             description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                             format: date-time
  *                             nullable: true
  *                           updated_at:
  *                             type: string
- *                             description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                             format: date-time
  *                             nullable: true
  *                           tags:
  *                             type: array
@@ -350,15 +351,15 @@ router.use('/posts', preventContentCaching);
  *                             nullable: true
  *                           published_at:
  *                             type: string
- *                             description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                             format: date-time
  *                             nullable: true
  *                           created_at:
  *                             type: string
- *                             description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                             format: date-time
  *                             nullable: true
  *                           updated_at:
  *                             type: string
- *                             description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                             format: date-time
  *                             nullable: true
  *                           tags:
  *                             type: array
@@ -478,15 +479,15 @@ router.use('/posts', preventContentCaching);
  *                           nullable: true
  *                         published_at:
  *                           type: string
- *                           description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                           format: date-time
  *                           nullable: true
  *                         created_at:
  *                           type: string
- *                           description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                           format: date-time
  *                           nullable: true
  *                         updated_at:
  *                           type: string
- *                           description: DB 날짜와 시간 문자열(YYYY-MM-DD HH:mm:ss)
+ *                           format: date-time
  *                           nullable: true
  *                         tags:
  *                           type: array
@@ -660,7 +661,7 @@ router.get('/posts', async (req: Request, res: Response) => {
             loadTotal: () => BlogPosts.getCountWithFilters(filters)
         });
 
-        const items = req.query.view === 'list' ? data.items.map(postListItem) : data.items;
+        const items = data.items.map(item => publicContentDates(req.query.view === 'list' ? postListItem(item) : item));
         return sendSuccess(res, items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
@@ -689,7 +690,7 @@ router.get('/posts/tag/:tagSlug', async (req: Request, res: Response) => {
             loadTotal: () => BlogPosts.getCountWithFilters(filters)
         });
 
-        return sendSuccess(res, data.items, {
+        return sendSuccess(res, data.items.map(publicContentDates), {
             pagination: buildPaginationMeta(filters, data.total)
         });
     } catch (error) {
@@ -739,7 +740,7 @@ router.get('/posts/:slug', async (req: Request, res: Response) => {
             return notFound(res, '블로그 글을 찾을 수 없습니다.');
         }
 
-        return sendSuccess(res, data);
+        return sendSuccess(res, publicContentDates(data));
     } catch (error) {
         return fail(res, error, req, '블로그 글 정보를 가져오는데 실패했습니다.');
     }

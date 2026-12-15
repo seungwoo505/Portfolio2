@@ -1,3 +1,5 @@
+import { currentPublicationTime } from '../../utils/content-dates';
+
 const {
     createQueryContext,
     createUniqueSlug,
@@ -51,7 +53,7 @@ module.exports = {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `;
 
-            const published_at = is_published ? new Date() : null;
+            const published_at = is_published ? currentPublicationTime() : null;
             const values = [
                 uuid, title, finalSlug, excerpt, content,
                 serializeContentJson(content_json), content_html, content_text,
@@ -125,7 +127,8 @@ module.exports = {
             }
 
             if (is_published !== undefined) {
-                updateFields.push(`published_at = ${is_published ? 'COALESCE(published_at, NOW())' : 'NULL'}`);
+                updateFields.push(`published_at = ${is_published ? 'COALESCE(published_at, ?)' : 'NULL'}`);
+                if (is_published) updateValues.push(currentPublicationTime());
             }
 
             if (updateFields.length > 0) {

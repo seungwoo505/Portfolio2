@@ -32,7 +32,7 @@ const requestJson = async (router, path) => {
     }
 };
 
-const loadPublicRoute = ({ PersonalInfo, CacheUtils }) => {
+const loadPublicRoute = ({ SocialLinks, CacheUtils }) => {
     clearRootModules([
         ['routes', 'public.ts'],
         ['routes', 'public', 'index.ts'],
@@ -67,8 +67,8 @@ const loadPublicRoute = ({ PersonalInfo, CacheUtils }) => {
     ]);
 
     stubRootModule(['log.ts'], createNoopLogger());
-    stubRootModule(['models', 'personal-info.ts'], PersonalInfo);
-    stubRootModule(['models', 'social-links.ts'], {});
+    stubRootModule(['models', 'personal-info.ts'], {});
+    stubRootModule(['models', 'social-links.ts'], SocialLinks);
     stubRootModule(['models', 'skills.ts'], {});
     stubRootModule(['models', 'projects.ts'], {});
     stubRootModule(['models', 'blog-posts.ts'], {});
@@ -96,8 +96,8 @@ test('public cache settings fall back when environment values are invalid', asyn
 
     try {
         const router = loadPublicRoute({
-            PersonalInfo: {
-                get: async () => ({ name: 'Tester' })
+            SocialLinks: {
+                getAll: async () => []
             },
             CacheUtils: {
                 generateKey: (prefix, ...parts) => `${prefix}:${parts.join(':')}`,
@@ -108,7 +108,7 @@ test('public cache settings fall back when environment values are invalid', asyn
             }
         });
 
-        const { status, body, cacheControl } = await requestJson(router, '/profile');
+        const { status, body, cacheControl } = await requestJson(router, '/social-links');
 
         assert.equal(status, 200);
         assert.equal(body.success, true);

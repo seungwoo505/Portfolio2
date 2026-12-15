@@ -83,6 +83,11 @@ jobs:
           npm run lint
           npm test
           npm run isolated:build
+      - name: 격리 환경 브라우저 검사
+        working-directory: frontend
+        run: |
+          node node_modules/playwright/cli.js install --with-deps chromium --only-shell
+          npm run isolated:check
 
   deploy:
     needs: verify

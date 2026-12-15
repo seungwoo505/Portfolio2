@@ -212,11 +212,13 @@ const router: Router = express.Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get('/profile', async (req: Request, res: Response) => {
+router.get('/profile', preventContentCaching, async (req: Request, res: Response) => {
     try {
-        const data = await cached(cacheKey('personal_info', 'profile'), () => PersonalInfo.get());
-        return ok(res, data);
+        const data = await PersonalInfo.get();
+        if (req.aborted || res.headersSent || res.writableEnded || res.destroyed) return;
+        return sendSuccess(res, data);
     } catch (error) {
+        if (req.aborted || res.headersSent || res.writableEnded || res.destroyed) return;
         return fail(res, error, req, '프로필 정보를 가져오는데 실패했습니다.');
     }
 });

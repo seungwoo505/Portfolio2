@@ -81,7 +81,7 @@ const appendBlogFilterConditions = (normalizedFilters) => {
 };
 
 const buildBlogOrderClause = ({ sort, order }) => (
-    `ORDER BY bp.is_featured DESC, bp.${sort} ${order.toUpperCase()}`
+    `ORDER BY bp.is_featured DESC, bp.${sort} ${order.toUpperCase()}, bp.id DESC`
 );
 
 module.exports = {

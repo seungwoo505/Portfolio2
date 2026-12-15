@@ -2,14 +2,8 @@ import type { Request, Response, Router } from 'express';
 
 const express = require('express');
 const Experiences = require('../../models/experiences');
-const {
-    cacheKey,
-    cached,
-    fail,
-    ok,
-    stableStringify,
-    toStringValue
-} = require('./common');
+const { sendSuccess } = require('../../utils/api-response');
+const { fail, preventContentCaching, toStringValue } = require('./common');
 
 const router: Router = express.Router();
 
@@ -189,28 +183,22 @@ const router: Router = express.Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-router.get('/experiences', async (req: Request, res: Response) => {
+router.get('/experiences', preventContentCaching, async (req: Request, res: Response) => {
     try {
         const type = toStringValue(req.query.type).trim() || null;
-        const key = cacheKey('experiences', stableStringify({ type }));
-        const data = await cached(key, async () => {
-            const experiences = type ? await Experiences.getByType(type) : await Experiences.getAll();
-            return experiences.map(({ achievements, ...experience }: Record<string, unknown>) => experience);
-        });
-
-        return ok(res, data);
+        const experiences = type ? await Experiences.getByType(type) : await Experiences.getAll();
+        const data = experiences.map(({ achievements, ...experience }: Record<string, unknown>) => experience);
+        return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '경력 정보를 가져오는데 실패했습니다.');
     }
 });
 
-router.get('/experiences/timeline', async (req: Request, res: Response) => {
+router.get('/experiences/timeline', preventContentCaching, async (req: Request, res: Response) => {
     try {
-        const data = await cached(cacheKey('experiences', 'timeline'), async () => {
-            const timeline = await Experiences.getTimeline();
-            return timeline.map(({ achievements, company, ...experience }: Record<string, unknown>) => experience);
-        });
-        return ok(res, data);
+        const timeline = await Experiences.getTimeline();
+        const data = timeline.map(({ achievements, company, ...experience }: Record<string, unknown>) => experience);
+        return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '타임라인 정보를 가져오는데 실패했습니다.');
     }

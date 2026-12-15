@@ -1,4 +1,5 @@
 import type { Request, Response, Router } from 'express';
+import { publicContentDates } from '../../utils/content-dates';
 
 const express = require('express');
 const Projects = require('../../models/projects');
@@ -189,6 +190,14 @@ router.use('/projects', preventContentCaching);
  *                           view_count:
  *                             type: integer
  *                             nullable: true
+ *                           created_at:
+ *                             type: string
+ *                             format: date-time
+ *                             nullable: true
+ *                           updated_at:
+ *                             type: string
+ *                             format: date-time
+ *                             nullable: true
  *                           skills:
  *                             type: array
  *                             items:
@@ -310,6 +319,14 @@ router.use('/projects', preventContentCaching);
  *                           description: DB의 boolean 값(0 또는 1)
  *                         view_count:
  *                           type: integer
+ *                           nullable: true
+ *                         created_at:
+ *                           type: string
+ *                           format: date-time
+ *                           nullable: true
+ *                         updated_at:
+ *                           type: string
+ *                           format: date-time
  *                           nullable: true
  *                         skills:
  *                           type: array
@@ -523,7 +540,7 @@ router.get('/projects', async (req: Request, res: Response) => {
             loadTotal: () => Projects.getCountWithFilters(filters)
         });
 
-        const items = req.query.view === 'list' ? data.items.map(projectListItem) : data.items;
+        const items = data.items.map(item => publicContentDates(req.query.view === 'list' ? projectListItem(item) : item));
         return sendSuccess(res, items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
@@ -571,7 +588,7 @@ router.get('/projects/:slug', async (req: Request, res: Response) => {
             return notFound(res, '프로젝트를 찾을 수 없습니다.');
         }
 
-        return sendSuccess(res, data);
+        return sendSuccess(res, publicContentDates(data));
     } catch (error) {
         return fail(res, error, req, '프로젝트 정보를 가져오는데 실패했습니다.');
     }
