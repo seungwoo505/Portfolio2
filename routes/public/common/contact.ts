@@ -5,7 +5,7 @@ const {
 } = require('./config');
 const { CacheUtils, cacheKey, hashCachePart } = require('./cache');
 const { getClientFingerprint } = require('./views');
-const { sendContactCopy } = require('../../../utils/contact-mail');
+const { sendContactEmails } = require('../../../utils/contact-mail');
 const logger = require('../../../log');
 
 const CONTACT_FIELD_LIMITS = {
@@ -30,11 +30,11 @@ const isContactEmail = (email: string): boolean => /^(?=.{1,64}@)[a-z0-9!#$%&'*+
 const notifyContact = async (transport, inquiry) => {
     if (!transport) return;
     try {
-        // 여러 IP에서 같은 주소로 몰리는 사본만 제한한다. 접수한 문의는 그대로 남긴다.
+        // 한 문의의 접수 확인과 담당자 알림은 같은 발송 한도를 사용한다.
         const recipient = hashCachePart(inquiry.email);
         for (let slot = 0; slot < CONTACT_RECENT_IP_MAX; slot++) {
             if (CacheUtils.claim(cacheKey('contact_mail', recipient, slot), CONTACT_RECENT_WINDOW_HOURS * 3600)) {
-                await sendContactCopy(transport, inquiry);
+                await sendContactEmails(transport, inquiry);
                 return;
             }
         }

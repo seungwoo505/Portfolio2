@@ -6,7 +6,7 @@ const os = require('node:os');
 const express = require('express');
 const nodemailer = require('nodemailer');
 const { loadPublicRoute } = require('./helpers/public-route-loader');
-const { requestJson, waitFor } = require('./helpers/http-route-server');
+const { requestJson } = require('./helpers/http-route-server');
 
 const inquiry = { name: '방문자', email: ' Guest+web@Example.org ', subject: '함께할 프로젝트', message: '안녕하세요.\n원문을 확인해 주세요.' };
 
@@ -39,39 +39,71 @@ test('문의 사본을 발송할 때만 폼에서 발송 안내를 표시할 수
     }
 });
 
-test('저장된 문의 한 건은 문의자를 받는 사람과 답장 주소로 지정하고 담당자 한 명을 참조한다', async () => {
+function captureContactMail() {
     const stream = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'windows' });
-    const copies = [];
+    const deliveries = [];
     let committed = false;
     const router = contactRoute({
-        async sendMail(options) {
-            const saved = committed;
-            copies.push({ saved, options, mime: await stream.sendMail(options) });
+        sendMail(options) {
+            const mime = stream.sendMail(options);
+            deliveries.push({ committed, options, mime });
+            return mime;
         }
     }, { save: async () => { committed = true; return 17; } });
-    const fields = { subject: '협업 문의\r\nBcc: outsider@example.org', cc: 'outsider@example.org', replyTo: 'outsider@example.org' };
+    return { router, deliveries };
+}
+
+test('문의 저장 후 접수 확인과 담당자 알림을 따로 보내고 답장은 상대방에게 연결한다', async () => {
+    const { router, deliveries } = captureContactMail();
+    const fields = { cc: 'outsider@example.org', replyTo: 'outsider@example.org' };
     const result = await post(router, fields);
     assert.equal(result.status, 201);
     assert.deepEqual(result.body.data, { id: 17 });
     assert.equal((await post(router, fields)).status, 409);
-    await waitFor(() => copies.length > 0);
-    assert.equal(copies.length, 1);
-    const { saved, mime, options } = copies[0];
-    assert.equal(saved, true);
-    assert.equal(options.subject, '[noonday] 문의가 접수되었습니다');
-    assert.doesNotMatch(options.text, /#17/);
-    assert.equal(mime.envelope.from, 'noreply@noonday.io');
-    assert.deepEqual(mime.envelope.to, ['guest+web@example.org', 'seungwoo@noonday.io']);
-    const headers = mime.message.toString().split(/\r?\n\r?\n/)[0];
-    assert.match(headers, /^From: .*noreply@noonday\.io/m);
-    assert.match(headers, /^To: guest\+web@example\.org$/m);
-    assert.match(headers, /^Cc: seungwoo@noonday\.io$/m);
-    assert.match(headers, /^Reply-To: guest\+web@example\.org$/m);
-    assert.doesNotMatch(headers, /outsider|^Bcc:|text\/html/i);
-    assert.match(options.text, /방문자/);
-    assert.match(options.text, /협업 문의/);
-    assert.ok(options.text.includes(inquiry.message));
-    assert.doesNotMatch(options.text, /127\.0\.0\.1|user.agent|::1/i);
+    assert.equal(deliveries.length, 2);
+    const messages = new Map();
+    for (const delivery of deliveries) {
+        assert.equal(delivery.committed, true);
+        const mime = await delivery.mime;
+        assert.equal(mime.envelope.from, 'noreply@noonday.io');
+        assert.equal(mime.envelope.to.length, 1);
+        const [to] = mime.envelope.to;
+        const headers = mime.message.toString().split(/\r?\n\r?\n/)[0];
+        assert.match(headers, /^From: .*noreply@noonday\.io/m);
+        assert.doesNotMatch(headers, /outsider|^(?:B?Cc):|text\/html/im);
+        assert.ok(delivery.options.text.includes(inquiry.message));
+        assert.doesNotMatch(delivery.options.text, /#17|127\.0\.0\.1|user.agent|::1|참조/);
+        messages.set(to, { ...delivery.options, mimeHeaders: headers });
+    }
+    const receipt = messages.get('guest+web@example.org');
+    assert.match(receipt.mimeHeaders, /^To: guest\+web@example\.org$/m);
+    assert.match(receipt.mimeHeaders, /^Reply-To: seungwoo@noonday\.io$/m);
+    assert.equal(receipt.subject, '[noonday] 문의가 접수되었습니다');
+    assert.match(receipt.text, /방문자 님, 문의해 주셔서 감사합니다/);
+    assert.match(receipt.text, /함께할 프로젝트\n안녕하세요/);
+    assert.match(receipt.text, /이 메일에 답장/);
+    assert.match(receipt.text, /직접 남긴 문의가 아니라면/);
+    const alert = messages.get('seungwoo@noonday.io');
+    assert.match(alert.mimeHeaders, /^To: seungwoo@noonday\.io$/m);
+    assert.match(alert.mimeHeaders, /^Reply-To: guest\+web@example\.org$/m);
+    assert.equal(alert.subject, '[문의] 함께할 프로젝트');
+    assert.equal(alert.text, '방문자 <guest+web@example.org>\n\n' + inquiry.message);
+});
+
+test('이름과 제목의 줄바꿈이 알림의 추가 헤더로 해석되지 않고 제목은 생략할 수 있다', async () => {
+    for (const subject of ['협업 문의\r\nBcc: outsider@example.org', null]) {
+        const { router, deliveries } = captureContactMail();
+        assert.equal((await post(router, { name: '방문\r\n자', subject })).status, 201);
+        assert.equal(deliveries.length, 2);
+        for (const { options, mime } of deliveries) {
+            const mail = await mime;
+            assert.deepEqual(mail.envelope.to, [options.to]);
+            assert.doesNotMatch(mail.message.toString().split(/\r?\n\r?\n/)[0], /^(?:B?Cc):/im);
+            assert.doesNotMatch(options.subject, /[\r\n]/);
+            assert.match(options.text, /^방문 자 /);
+            if (!subject && options.to === 'seungwoo@noonday.io') assert.equal(options.subject, '[문의] (제목 없음)');
+        }
+    }
 });
 
 test('저장 실패, 중복 및 접수 중단 시 메일을 만들지 않는다', async () => {
@@ -94,14 +126,30 @@ test('복수 수신자나 헤더 문법이 포함된 이메일은 저장과 발�
     assert.equal(writes, 0);
 });
 
-test('SMTP 장애가 발생해도 저장된 문의는 성공으로 응답하고 재접수되지 않는다', async () => {
-    let deliveries = 0;
-    const router = contactRoute({ async sendMail() { deliveries++; throw new Error('SMTP unavailable'); } });
-    const result = await post(router, { subject: null });
-    assert.equal(result.status, 201);
-    assert.equal((await post(router, { subject: null })).status, 409);
-    assert.equal(deliveries, 1);
-    assert.doesNotMatch(JSON.stringify(result.body), /SMTP|seungwoo@/);
+test('한쪽 발송 실패가 다른 쪽을 막지 않고 두 건 모두 실패해도 문의는 한 번만 저장된다', async () => {
+    for (const [failed, expected] of [
+        ['guest+web@example.org', ['seungwoo@noonday.io']],
+        ['seungwoo@noonday.io', ['guest+web@example.org']],
+        ['both', []]
+    ]) {
+        let saved = 0;
+        let attempts = 0;
+        const sent = [];
+        const router = contactRoute({ sendMail({ to }) {
+            attempts++;
+            if (failed === 'both') return Promise.reject(new Error('SMTP unavailable'));
+            if (to === failed) throw new Error('SMTP unavailable');
+            sent.push(to);
+            return Promise.resolve({ accepted: [to], rejected: [] });
+        } }, { save: async () => ++saved });
+        const result = await post(router);
+        assert.equal(result.status, 201);
+        assert.equal((await post(router)).status, 409);
+        assert.equal(saved, 1);
+        assert.equal(attempts, 2);
+        assert.deepEqual(sent, expected);
+        assert.doesNotMatch(JSON.stringify(result.body), /SMTP|seungwoo@/);
+    }
 });
 
 test('같은 수신자에 대한 발송 한도를 넘겨도 문의는 보존하고 다른 주소에는 정상 발송한다', async () => {
@@ -114,7 +162,8 @@ test('같은 수신자에 대한 발송 한도를 넘겨도 문의는 보존하�
     }
     assert.equal((await post(router, { email: 'other@example.org' })).status, 201);
     assert.equal(saved, 5);
-    assert.deepEqual(sent, ['guest@example.org', 'guest@example.org', 'guest@example.org', 'other@example.org']);
+    assert.equal(sent.filter(to => to === 'seungwoo@noonday.io').length, 4);
+    assert.deepEqual(sent.filter(to => to !== 'seungwoo@noonday.io'), ['guest@example.org', 'guest@example.org', 'guest@example.org', 'other@example.org']);
 });
 
 test('운영 모드에서 보호된 전용 설정만 읽고 SMTP 연결에는 TLS를 요구한다', t => {

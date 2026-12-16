@@ -34,36 +34,53 @@ function loadContactTransport(file = '/etc/portfolio2/contact-mail.json'): Trans
             socketTimeout: 20000
         });
     } catch (error) {
-        if (error.code !== 'ENOENT') logger.error('문의 메일 설정을 읽을 수 없어 사본 발송을 중지합니다.');
+        if (error.code !== 'ENOENT') logger.error('문의 메일 설정을 읽을 수 없어 메일 발송을 중지합니다.');
         return null;
     } finally {
         if (fd !== undefined) fs.closeSync(fd);
     }
 }
 
-async function sendContactCopy(transport: Transporter, { id, name, email, subject, message }: Inquiry) {
-    const info = await transport.sendMail({
-        from: { name: 'noonday', address: sender },
-        to: email,
-        cc: owner,
-        replyTo: email,
-        subject: '[noonday] 문의가 접수되었습니다',
-        headers: { 'Auto-Submitted': 'auto-replied' },
-        text: [
-            'noonday.io에 보내신 문의 사본입니다. 담당자에게도 같은 메일이 전달됩니다.',
-            '',
-            `보낸 분  ${name.replace(/[\r\n]+/g, ' ')} <${email}>`,
-            `제목  ${subject.replace(/[\r\n]+/g, ' ') || '(제목 없음)'}`,
-            '',
-            message,
-            '',
-            '추가 문의는 참조에 있는 담당자에게 보내 주세요.',
-            '직접 작성한 문의가 아니라면 이 메일에 답장하거나 본문의 링크를 열지 마세요.'
-        ].join('\n')
-    });
-    if (info?.rejected?.length) {
-        logger.warn('문의 메일 일부 수신 거절', { contactId: id, ownerRejected: info.rejected.includes(owner) });
-    }
+async function sendContactEmails(transport: Transporter, { id, name, email, subject, message }: Inquiry) {
+    const displayName = name.replace(/[\r\n]+/g, ' ');
+    const title = subject.replace(/[\r\n]+/g, ' ') || '(제목 없음)';
+    const mails = [
+        {
+            recipient: 'visitor',
+            to: email,
+            replyTo: owner,
+            subject: '[noonday] 문의가 접수되었습니다',
+            headers: { 'Auto-Submitted': 'auto-replied' },
+            text: [
+                `${displayName} 님, 문의해 주셔서 감사합니다.`,
+                '보내주신 내용은 아래와 같습니다.',
+                '',
+                title,
+                message,
+                '',
+                '덧붙이실 내용이 있으면 이 메일에 답장해 주세요.',
+                '',
+                '※ 직접 남긴 문의가 아니라면 답장하거나 본문의 링크를 열지 마세요.'
+            ].join('\n')
+        },
+        {
+            recipient: 'owner',
+            to: owner,
+            replyTo: email,
+            subject: `[문의] ${title}`,
+            headers: { 'Auto-Submitted': 'auto-generated' },
+            text: `${displayName} <${email}>\n\n${message}`
+        }
+    ];
+
+    await Promise.all(mails.map(async ({ recipient, ...mail }) => {
+        try {
+            const info = await transport.sendMail({ from: { name: 'noonday', address: sender }, ...mail });
+            if (info?.rejected?.length) logger.warn('문의 메일 수신 거절', { contactId: id, recipient });
+        } catch {
+            logger.error('문의 메일 발송 실패', { contactId: id, recipient });
+        }
+    }));
 }
 
-module.exports = { loadContactTransport, sendContactCopy };
+module.exports = { loadContactTransport, sendContactEmails };
