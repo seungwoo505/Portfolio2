@@ -5,6 +5,7 @@ require("dotenv").config({ quiet: true });
 const http = require("http");
 const logger = require("./log");
 const { validateProductionEnv } = require("./utils/env-validation");
+const { loadContactTransport } = require("./utils/contact-mail");
 const { app, port, REQUEST_TIMEOUT, AI_REQUEST_TIMEOUT } = require("./app");
 
 const productionEnvValidation = validateProductionEnv(process.env);
@@ -16,6 +17,7 @@ if (!productionEnvValidation.ok) {
     process.exit(1);
 }
 
+app.locals.contactTransport = loadContactTransport();
 const server: Server = http.createServer(app);
 const bindHost = process.env.BIND_HOST?.trim() || undefined;
 

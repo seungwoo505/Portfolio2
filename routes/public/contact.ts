@@ -20,6 +20,8 @@ const {
     CONTACT_RECENT_WINDOW_HOURS,
     fail,
     getContactDuplicateKey,
+    isContactEmail,
+    notifyContact,
     normalizeContactField,
     validateContactLength
 } = require('./common');
@@ -62,6 +64,9 @@ const isContactFormEnabled = async (): Promise<boolean> => {
  *                       properties:
  *                         enabled:
  *                           type: boolean
+ *                         emailCopy:
+ *                           type: boolean
+ *                           description: 문의 사본 메일 발송이 설정되고 접수가 가능한 경우에만 true입니다.
  *       '408':
  *         description: 요청 처리 시간 초과
  *         content:
@@ -85,7 +90,7 @@ router.get('/contact/status', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
         const enabled = await isContactFormEnabled();
-        return sendSuccess(res, { enabled });
+        return sendSuccess(res, enabled && req.app.locals.contactTransport ? { enabled, emailCopy: true } : { enabled });
     } catch (error) {
         return fail(res, error, req, '문의 접수 설정을 확인하지 못했습니다.');
     }
@@ -239,8 +244,7 @@ router.post('/contact', async (req: Request, res: Response) => {
             }
         }
 
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) {
+        if (!isContactEmail(email)) {
             return badRequest(res, '올바른 이메일 형식이 아닙니다.');
         }
 
@@ -289,6 +293,7 @@ router.post('/contact', async (req: Request, res: Response) => {
             throw error;
         }
 
+        void notifyContact(req.app.locals.contactTransport, { id, name, email, subject, message });
         if (!isRequestActive()) return;
         res.setHeader('Cache-Control', 'no-store');
         return sendCreated(res, { id }, {
