@@ -47,7 +47,7 @@ async function sendContactCopy(transport: Transporter, { id, name, email, subjec
         to: email,
         cc: owner,
         replyTo: email,
-        subject: `[noonday] 문의가 접수되었습니다 (#${id})`,
+        subject: '[noonday] 문의가 접수되었습니다',
         headers: { 'Auto-Submitted': 'auto-replied' },
         text: [
             'noonday.io에 보내신 문의 사본입니다. 담당자에게도 같은 메일이 전달됩니다.',

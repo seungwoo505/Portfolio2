@@ -58,6 +58,8 @@ test('저장된 문의 한 건은 문의자를 받는 사람과 답장 주소로
     assert.equal(copies.length, 1);
     const { saved, mime, options } = copies[0];
     assert.equal(saved, true);
+    assert.equal(options.subject, '[noonday] 문의가 접수되었습니다');
+    assert.doesNotMatch(options.text, /#17/);
     assert.equal(mime.envelope.from, 'noreply@noonday.io');
     assert.deepEqual(mime.envelope.to, ['guest+web@example.org', 'seungwoo@noonday.io']);
     const headers = mime.message.toString().split(/\r?\n\r?\n/)[0];
