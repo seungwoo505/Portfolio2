@@ -272,7 +272,7 @@ const router: Router = express.Router();
  *                 description: 제목
  *                 minLength: 1
  *                 pattern: \S
- *                 maxLength: 255
+ *                 maxLength: 200
  *                 example: 포트폴리오 API
  *               slug:
  *                 type: string
@@ -297,7 +297,7 @@ const router: Router = express.Router();
  *                   blocks: []
  *               content_html:
  *                 type: string
- *                 description: HTML 본문
+ *                 description: content를 수정하면서 HTML을 생략하면 이전 HTML을 비우고 새 원문을 표시합니다.
  *                 nullable: true
  *               content_text:
  *                 type: string
@@ -315,12 +315,12 @@ const router: Router = express.Router();
  *                 type: string
  *                 description: 썸네일 URL
  *                 nullable: true
- *                 maxLength: 500
+ *                 maxLength: 255
  *               featured_image:
  *                 type: string
  *                 description: 대표 이미지 URL
  *                 nullable: true
- *                 maxLength: 500
+ *                 maxLength: 3000
  *               demo_url:
  *                 type: string
  *                 description: 데모 URL. 수정 시 이 필드가 있으면 project_url보다 우선하며 빈 문자열은 null로 저장합니다.
@@ -349,29 +349,27 @@ const router: Router = express.Router();
  *               is_ongoing:
  *                 type: boolean
  *                 description: 진행 중 여부
- *                 nullable: true
  *               status:
  *                 type: string
- *                 description: 프로젝트 상태. 고정 enum 제한은 없습니다.
- *                 nullable: true
+ *                 description: 예정 상태의 이전 표기 planning은 planned로 저장합니다.
+ *                 enum: [planned, planning, in_progress, completed]
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부
- *                 nullable: true
  *               is_published:
  *                 type: boolean
  *                 description: 발행 여부
- *                 nullable: true
  *               display_order:
  *                 type: integer
  *                 description: 표시 순서
- *                 nullable: true
+ *                 minimum: 0
+ *                 maximum: 2147483647
  *               meta_keywords:
  *                 type: string
  *                 description: SEO 키워드
  *                 nullable: true
  *               tags:
- *                 description: 태그 이름 배열 또는 쉼표로 구분한 문자열입니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
+ *                 description: 태그 이름은 각각 100자까지 허용하며 배열 또는 쉼표로 구분한 문자열로 받습니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
  *                 oneOf:
  *                   - type: array
  *                     items:
@@ -711,6 +709,7 @@ router.put('/projects/slug/:slug',
             }
 
             const updateResult = await updateProjectBySlug(parsed.projectSlug, parsed.sanitizedData, req);
+            if (updateResult.error) return res.status(400).json({ success: false, message: updateResult.error });
             if (updateResult.notFound) {
                 return res.status(404).json({
                     success: false,

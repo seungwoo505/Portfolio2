@@ -30,8 +30,12 @@ const router: Router = express.Router();
  *       - Admin - Projects
  *     security:
  *       - bearerAuth: []
- *     description: projects.read 권한이 필요합니다. featured=true는 발행된 추천 프로젝트만 조회합니다. false 또는 생략 시 발행 여부와 무관하게 전체 프로젝트를 조회합니다.
+ *     description: projects.read 권한이 필요합니다. 상태를 지정하지 않으면 전체를 조회하며 featured=true인 경우 발행된 추천 프로젝트를 조회합니다.
  *     parameters:
+ *       - name: status
+ *         in: query
+ *         description: 발행 여부 필터
+ *         schema: { type: string, enum: [all, published, draft], default: all }
  *       - name: limit
  *         in: query
  *         description: 1~100으로 보정합니다. 정수가 아니면 기본값을 사용합니다.
@@ -50,7 +54,7 @@ const router: Router = express.Router();
  *           default: 1
  *       - name: featured
  *         in: query
- *         description: true일 때만 추천·발행 프로젝트로 필터링합니다.
+ *         description: true일 때만 추천 프로젝트로 필터링합니다. status=draft와 함께 사용하면 추천 표시한 미발행 항목을 반환합니다.
  *         schema:
  *           type: boolean
  *     responses:
@@ -247,7 +251,7 @@ const router: Router = express.Router();
  *                 description: 제목
  *                 minLength: 1
  *                 pattern: \S
- *                 maxLength: 255
+ *                 maxLength: 200
  *                 example: 포트폴리오 API
  *               slug:
  *                 type: string
@@ -290,12 +294,12 @@ const router: Router = express.Router();
  *                 type: string
  *                 description: 썸네일 URL
  *                 nullable: true
- *                 maxLength: 500
+ *                 maxLength: 255
  *               featured_image:
  *                 type: string
  *                 description: 대표 이미지 URL
  *                 nullable: true
- *                 maxLength: 500
+ *                 maxLength: 3000
  *               demo_url:
  *                 type: string
  *                 description: 데모 URL. 수정 시 이 필드가 있으면 project_url보다 우선하며 빈 문자열은 null로 저장합니다.
@@ -323,36 +327,33 @@ const router: Router = express.Router();
  *                 format: date
  *               is_ongoing:
  *                 type: boolean
- *                 description: 진행 중 여부 null은 false로 저장합니다.
+ *                 description: 진행 중 여부
  *                 default: false
- *                 nullable: true
  *               status:
  *                 type: string
- *                 description: 프로젝트 상태. 고정 enum 제한은 없습니다. null 또는 빈 문자열은 completed로 저장합니다.
+ *                 description: 예정 상태의 이전 표기 planning은 planned로 저장합니다.
  *                 default: completed
- *                 maxLength: 50
- *                 nullable: true
+ *                 enum: [planned, planning, in_progress, completed]
  *               is_featured:
  *                 type: boolean
- *                 description: 추천 여부 null은 false로 저장합니다.
+ *                 description: 추천 여부
  *                 default: false
- *                 nullable: true
  *               is_published:
  *                 type: boolean
- *                 description: 발행 여부 null은 false로 저장합니다.
+ *                 description: 발행 여부
  *                 default: false
- *                 nullable: true
  *               display_order:
  *                 type: integer
- *                 description: 표시 순서 null은 0으로 저장합니다.
+ *                 description: 표시 순서
  *                 default: 0
- *                 nullable: true
+ *                 minimum: 0
+ *                 maximum: 2147483647
  *               meta_keywords:
  *                 type: string
  *                 description: SEO 키워드
  *                 nullable: true
  *               tags:
- *                 description: 태그 이름 배열 또는 쉼표로 구분한 문자열입니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
+ *                 description: 태그 이름은 각각 100자까지 허용하며 배열 또는 쉼표로 구분한 문자열로 받습니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
  *                 oneOf:
  *                   - type: array
  *                     items:
@@ -629,9 +630,19 @@ router.get('/projects', authenticateToken, requirePermission('projects.read'), a
             });
         }
 
+        const status = req.query.status ?? 'all';
+        if (typeof status !== 'string' || !['all', 'published', 'draft'].includes(status)) {
+            return res.status(400).json({ success: false, message: '발행 상태를 확인해 주세요.' });
+        }
         let projects;
         let total;
-        if (featured.value === true) {
+        if (status !== 'all') {
+            const filters = { status, published_only: false, featured: featured.value === true ? true : null };
+            [projects, total] = await Promise.all([
+                Projects.getWithFilters({ ...filters, limit: pagination.limit, offset: pagination.offset }),
+                Projects.getCountWithFilters(filters)
+            ]);
+        } else if (featured.value === true) {
             [projects, total] = await Promise.all([
                 Projects.getFeatured(pagination.limit, pagination.offset),
                 Projects.getCountWithFilters({
@@ -663,7 +674,7 @@ router.get('/projects', authenticateToken, requirePermission('projects.read'), a
     }
 });
 
-const { getTagNamesError } = require('../../../utils/tag-names');
+const { validateProjectFields } = require('./payload');
 
 router.post('/projects',
     authenticateToken,
@@ -672,8 +683,8 @@ router.post('/projects',
     async (req: Request, res: Response) => {
         try {
             const body = trimStringFields(getPlainBody(req), ['title', 'description']);
-            const tagError = getTagNamesError(body.tags);
-            if (tagError) return res.status(400).json({ success: false, message: tagError });
+            const error = validateProjectFields(body);
+            if (error) return res.status(400).json({ success: false, message: error });
 
             const hasProjectDescription = [
                 body.description,

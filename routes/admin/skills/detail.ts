@@ -63,21 +63,24 @@ const router = express.Router();
  *                 type: number
  *                 minimum: 0
  *                 nullable: true
- *                 description: 경력 연수. 소수 및 숫자 문자열을 허용합니다. null 또는 빈 문자열은 값을 지웁니다.
+ *                 description: 소수 첫째 자리까지 입력할 수 있습니다. 숫자 문자열도 허용하며 null 또는 빈 문자열은 값을 지웁니다.
+ *                 maximum: 99.9
+ *                 multipleOf: 0.1
  *               icon:
  *                 type: string
  *                 description: 아이콘. null 또는 빈 문자열은 값을 지웁니다.
  *                 nullable: true
- *                 maxLength: 255
+ *                 maxLength: 100
  *               color:
  *                 type: string
  *                 description: 색상. null 또는 빈 문자열은 값을 지웁니다.
  *                 nullable: true
- *                 maxLength: 20
+ *                 maxLength: 7
  *               display_order:
  *                 type: integer
  *                 description: 표시 순서. 정수 문자열도 허용하며 추천 스킬끼리 1 이상 순서는 중복할 수 없습니다. 0은 중복 가능합니다.
  *                 minimum: 0
+ *                 maximum: 2147483647
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부. true/false를 사용합니다. 문자열 true/false, 1/0, yes/no, on/off 및 숫자 1/0도 정규화합니다.

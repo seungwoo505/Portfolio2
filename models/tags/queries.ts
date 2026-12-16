@@ -11,7 +11,29 @@ const getAll = async ({ type = null } = {}) => {
     return await executeQuery(query, params);
 };
 
-const getPopular = async (limit = 10, { type = null } = {}) => {
+const getPublicPopular = async (limit, type) => {
+    const project = type === 'project';
+    const params: any[] = [project ? 'project' : 'blog_post'];
+    if (type) params.push(type);
+    params.push(limit);
+    const rows = await executeQuery(`
+        SELECT t.id, t.name, t.slug, t.description, t.color, t.type, t.created_at, t.updated_at, u.usage_count
+        FROM tags t
+        INNER JOIN (
+            SELECT tu.tag_id, COUNT(DISTINCT tu.content_id) AS usage_count
+            FROM tag_usage tu
+            INNER JOIN ${project ? 'projects' : 'blog_posts'} p ON p.id = tu.content_id
+            WHERE tu.content_type = ? AND p.is_published = 1
+            GROUP BY tu.tag_id
+        ) u ON u.tag_id = t.id
+        ${type ? 'WHERE t.type = ?' : ''}
+        ORDER BY u.usage_count DESC, t.name ASC LIMIT ?
+    `, params);
+    return rows.map(row => ({ ...row, usage_count: Number(row.usage_count) }));
+};
+
+const getPopular = async (limit = 10, { type = null, publicOnly = false } = {}) => {
+    if (publicOnly) return getPublicPopular(limit, type);
     let query = `SELECT * FROM tags WHERE usage_count > 0`;
     const params = [];
     if (type) {

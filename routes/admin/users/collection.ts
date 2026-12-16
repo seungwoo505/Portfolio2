@@ -106,9 +106,11 @@ const getErrorMessage = (error: unknown): string => (
  *               username:
  *                 type: string
  *                 minLength: 1
+ *                 maxLength: 80
  *               email:
  *                 type: string
  *                 format: email
+ *                 maxLength: 255
  *               password:
  *                 type: string
  *                 minLength: 12
@@ -118,6 +120,7 @@ const getErrorMessage = (error: unknown): string => (
  *               full_name:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 150
  *               role:
  *                 type: string
  *                 enum:
@@ -125,6 +128,9 @@ const getErrorMessage = (error: unknown): string => (
  *                   - admin
  *                   - editor
  *                 default: admin
+ *               is_active:
+ *                 type: boolean
+ *                 default: true
  *             required:
  *               - username
  *               - email

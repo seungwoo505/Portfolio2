@@ -45,16 +45,20 @@ const router = express.Router();
  *               title:
  *                 type: string
  *                 minLength: 1
+ *                 maxLength: 200
  *               company:
  *                 type: string
  *                 nullable: true
  *                 description: company_or_institution의 입력 별칭이며 둘 다 주면 company가 우선합니다.
+ *                 maxLength: 200
  *               company_or_institution:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 200
  *               location:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 100
  *               description:
  *                 type: string
  *                 nullable: true
@@ -76,7 +80,8 @@ const router = express.Router();
  *                 nullable: true
  *               display_order:
  *                 type: integer
- *                 nullable: true
+ *                 minimum: 0
+ *                 maximum: 2147483647
  *             required:
  *               - type
  *               - title

@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import { normalizeFlags, validateTextFields } from '../../../utils/write-validation';
 const { getTagNamesError } = require('../../../utils/tag-names');
 
 const {
@@ -34,10 +35,19 @@ const normalizeBlogContentFields = (body: BlogPayload): BlogPayload => {
     return normalizedBody;
 };
 
+const validateBlogFields = (body: BlogPayload) => (
+    getTagNamesError(body.tags)
+    || validateTextFields(body, {
+        title: 300, meta_title: 300, featured_image: 500, content: 'longtext', content_text: 'longtext',
+        content_html: 'longtext', excerpt: 'text', meta_description: 'text', meta_keywords: 'text'
+    })
+    || normalizeFlags(body, ['is_published', 'is_featured'])
+);
+
 const normalizeBlogUpdatePayload = (req: Request): BlogUpdatePayloadResult => {
     const body = normalizeBlogContentFields(getPlainBody(req));
-    const tagError = getTagNamesError(body.tags);
-    if (tagError) return { error: tagError };
+    const error = validateBlogFields(body);
+    if (error) return { error };
 
     if (Object.keys(body).length === 0) {
         return {
@@ -62,6 +72,7 @@ const normalizeBlogUpdatePayload = (req: Request): BlogUpdatePayloadResult => {
 
 module.exports = {
     hasUsableContent,
+    validateBlogFields,
     normalizeBlogContentFields,
     normalizeBlogUpdatePayload
 };

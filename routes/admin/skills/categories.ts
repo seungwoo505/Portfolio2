@@ -1,3 +1,5 @@
+import { validateTextFields } from '../../../utils/write-validation';
+
 const express = require('express');
 const { authenticateToken, requirePermission, logActivity } = require('../../../middleware/auth');
 const { parsePositiveIntegerParam } = require('../../../utils/route-params');
@@ -264,6 +266,8 @@ router.post('/skills/categories',
                     message: '카테고리명을 입력해주세요.'
                 });
             }
+            const error = validateTextFields({ name }, { name: 100 });
+            if (error) return res.status(400).json({ success: false, message: error });
             const existingCategory = await Skills.getCategoryByName(name);
 
             if (existingCategory) {

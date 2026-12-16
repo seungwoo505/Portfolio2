@@ -584,7 +584,7 @@ router.get('/projects/:slug', async (req: Request, res: Response) => {
 
         const data = await Projects.getBySlug(slug);
 
-        if (!data || !data.is_published) {
+        if (!data || ![true, 1, '1'].includes(data.is_published)) {
             return notFound(res, '프로젝트를 찾을 수 없습니다.');
         }
 

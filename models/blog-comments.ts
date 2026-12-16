@@ -57,7 +57,10 @@ function cursor(query) {
 
 async function moderate(id: number, status: string) {
     const result = await executeQuery('UPDATE blog_comments SET status = ? WHERE id = ?', [status, id]);
-    return result.affectedRows === 1;
+    if (result.affectedRows === 1) return true;
+    // -FOUND_ROWS에서는 이미 같은 상태인 댓글도 변경 행 수가 0이다.
+    const existing = await executeQuerySingle('SELECT status FROM blog_comments WHERE id = ?', [id]);
+    return existing?.status === status;
 }
 
 async function remove(id: number) {

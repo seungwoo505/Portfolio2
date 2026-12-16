@@ -10,10 +10,11 @@ const { runMigration } = require('../migrations/init.ts');
 const migrationNames = [
     '001_schema.sql', '002_seed_admin.ts', '003_admin_sessions.sql',
     '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
-    '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql'
+    '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql',
+    '010_text_storage.ts'
 ];
 
-const createFixture = (t, { applied = [], failSql } = {}) => {
+const createFixture = (t, { applied = [], failSql, columns = [], duplicate = false } = {}) => {
     const names = new Set(applied);
     const statements = [];
     const recorded = [];
@@ -25,6 +26,8 @@ const createFixture = (t, { applied = [], failSql } = {}) => {
             if (normalized.startsWith('SELECT id FROM schema_migrations')) {
                 return [params.some(name => names.has(name)) ? [{ id: 1 }] : []];
             }
+            if (normalized.includes('FROM information_schema.COLUMNS')) return [columns];
+            if (duplicate && normalized.includes('HAVING COUNT(*) > 1')) return [[{ conflict: 1 }]];
             if (failSql && normalized.includes(failSql)) throw new Error('migration failed');
             if (normalized.startsWith('INSERT INTO schema_migrations')) {
                 assert.equal(names.has(params[0]), false, '같은 이름을 두 번 기록하면 안 된다');
@@ -71,6 +74,58 @@ test('실제 마이그레이션 진입점은 SQL과 TS 변경을 순서대로 �
     assert.deepEqual(fixture.recorded, migrationNames);
     assert.equal(fixture.statements.filter(({ sql }) => /^(INSERT|ALTER|CREATE TABLE IF NOT EXISTS (?!schema_migrations))/.test(sql)).length, mutations);
     assert.equal(fixture.closed, 2);
+});
+
+const textColumn = (table_name, column_name, column_type, extras = {}) => ({
+    table_name, column_name, column_type, character_set_name: 'utf8mb3',
+    is_nullable: 'YES', column_default: null, column_comment: '', extra: '', ...extras
+});
+
+test('기존 문의 저장 한도를 늘리면서 본문, 로그, 검색 필드의 4바이트 문자를 지원하고 더 긴 열은 유지한다', async (t) => {
+    const fixture = createFixture(t, { applied: migrationNames.slice(0, -1), columns: [
+        textColumn('contact_messages', 'name', 'varchar(100)', { is_nullable: 'NO' }),
+        textColumn('contact_messages', 'email', 'varchar(150)', { is_nullable: 'NO' }),
+        textColumn('contact_messages', 'subject', 'varchar(200)'),
+        textColumn('contact_messages', 'message', 'text', { is_nullable: 'NO' }),
+        textColumn('blog_posts', 'content_json', 'longtext'),
+        textColumn('projects', 'title', 'varchar(300)'),
+        textColumn('admin_activity_logs', 'details', 'longtext'),
+        textColumn('admin_users', 'password_hash', 'varchar(255)'),
+        textColumn('tags', 'slug', 'varchar(100)', { is_nullable: 'NO' })
+    ] });
+    await runMigration();
+    const ddl = fixture.statements.filter(({ sql }) => sql.startsWith('ALTER TABLE'))
+        .map(({ sql }) => sql.replaceAll('`', '').toLowerCase()).join('\n');
+    for (const [field, definition] of [
+        ['name', 'varchar(120)'], ['email', 'varchar(255)'], ['subject', 'varchar(255)'], ['message', 'text'],
+        ['content_json', 'longtext'], ['details', 'longtext'], ['title', 'varchar(300)'], ['slug', 'varchar(120)']
+    ]) {
+        assert.ok(ddl.includes(field + ' ' + definition + ' character set utf8mb4'), field);
+    }
+    assert.match(ddl, /name varchar\(120\) [^,]+ not null/);
+    assert.doesNotMatch(ddl, /admin_users|password_hash/);
+    assert.deepEqual(fixture.recorded, ['010_text_storage.ts']);
+});
+
+test('기존 프로필의 이름과 직책도 신규 설치와 같이 부분 입력과 null 초기화를 허용한다', async (t) => {
+    const fixture = createFixture(t, { applied: migrationNames.slice(0, -1), columns: [
+        textColumn('personal_info', 'name', 'varchar(100)', { is_nullable: 'NO' }),
+        textColumn('personal_info', 'title', 'varchar(200)', { is_nullable: 'NO', character_set_name: 'utf8mb4' })
+    ] });
+    await runMigration();
+    const ddl = fixture.statements.find(({ sql }) => sql.startsWith('ALTER TABLE')).sql.replaceAll('`', '');
+    assert.match(ddl, /name varchar\(150\) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL/);
+    assert.match(ddl, /title varchar\(200\) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL/);
+});
+
+test('정렬 규칙 변경 시 같은 이름이 되는 태그가 있으면 첫 ALTER 전에 중단하고 변경 이력을 남기지 않는다', async (t) => {
+    const fixture = createFixture(t, { applied: migrationNames.slice(0, -1), duplicate: true, columns: [
+        textColumn('contact_messages', 'message', 'text'),
+        textColumn('tags', 'name', 'varchar(100)')
+    ] });
+    await assert.rejects(runMigration(), /tags\.name/);
+    assert.equal(fixture.statements.some(({ sql }) => sql.startsWith('ALTER')), false);
+    assert.deepEqual(fixture.recorded, []);
 });
 
 test('이전 JS 적용 기록은 같은 이름의 TS 마이그레이션 재실행을 막는다', async (t) => {

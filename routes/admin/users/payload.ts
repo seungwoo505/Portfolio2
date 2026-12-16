@@ -1,11 +1,11 @@
 import type { Request } from 'express';
+import { parseFlag, validateTextFields } from '../../../utils/write-validation';
 
 const {
     getPasswordPolicyError,
     isValidAdminRole,
     isValidEmail
 } = require('../../../utils/admin-validation');
-const { toBooleanOrNull } = require('../../../utils/filter-values');
 const {
     getPlainBody,
     hasInvalidProvidedStringFields,
@@ -37,12 +37,15 @@ const getCreateUserPayload = (req: Request): CreateUserPayload => {
         role: body.role || 'admin'
     };
     if (Object.prototype.hasOwnProperty.call(body, 'is_active')) {
-        payload.is_active = toBooleanOrNull(body.is_active);
+        payload.is_active = parseFlag(body.is_active);
     }
     return payload;
 };
 
-const validateCreateUserPayload = ({ username, email, password, role, is_active }: CreateUserPayload): string | null => {
+const userLimits = { username: 80, email: 255, full_name: 150 };
+
+const validateCreateUserPayload = (body: CreateUserPayload): string | null => {
+    const { username, email, password, role, is_active } = body;
     if (!hasRequiredStringFields({ username, email, password }, ['username', 'email', 'password'])) {
         return '사용자명, 이메일, 비밀번호는 필수입니다.';
     }
@@ -59,14 +62,14 @@ const validateCreateUserPayload = ({ username, email, password, role, is_active 
         return '활성 상태는 boolean 값이어야 합니다.';
     }
 
-    return getPasswordPolicyError(password);
+    return validateTextFields(body, userLimits) || getPasswordPolicyError(password);
 };
 
 const getUpdateUserPayload = (req: Request): UserPayload => {
     const body = trimStringFields(getPlainBody(req), userStringFields);
 
     if (Object.prototype.hasOwnProperty.call(body, 'is_active')) {
-        body.is_active = toBooleanOrNull(body.is_active);
+        body.is_active = parseFlag(body.is_active);
     }
 
     return body;
@@ -100,7 +103,7 @@ const validateUpdateUserPayload = (body: UserPayload): string | null => {
         }
     }
 
-    return null;
+    return validateTextFields(body, userLimits);
 };
 
 module.exports = {

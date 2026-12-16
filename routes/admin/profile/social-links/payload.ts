@@ -1,3 +1,5 @@
+import { normalizeDisplayOrder, normalizeFlags, validateTextFields } from '../../../../utils/write-validation';
+
 const {
     getPlainBody,
     hasInvalidProvidedStringFields,
@@ -6,6 +8,12 @@ const {
 } = require('../../../../utils/request-body');
 
 const socialLinkStringFields = ['platform', 'url'];
+
+const validateSocialFields = (body) => (
+    validateTextFields(body, { platform: 50, url: 255, icon: 100 })
+    || normalizeDisplayOrder(body)
+    || normalizeFlags(body, ['is_active'])
+);
 
 const getSocialLinkPayload = (req) => (
     trimStringFields(getPlainBody(req), socialLinkStringFields)
@@ -16,7 +24,7 @@ const validateCreateSocialLinkPayload = (body) => {
         return '플랫폼과 URL은 필수입니다.';
     }
 
-    return null;
+    return validateSocialFields(body);
 };
 
 const validateUpdateSocialLinkPayload = (body) => {
@@ -28,7 +36,7 @@ const validateUpdateSocialLinkPayload = (body) => {
         return '플랫폼과 URL은 비어 있을 수 없습니다.';
     }
 
-    return null;
+    return validateSocialFields(body);
 };
 
 module.exports = {

@@ -144,9 +144,11 @@ const sendRouteError = (res: Response, error: UserRouteError) => (
  *               username:
  *                 type: string
  *                 minLength: 1
+ *                 maxLength: 80
  *               email:
  *                 type: string
  *                 format: email
+ *                 maxLength: 255
  *               password:
  *                 type: string
  *                 minLength: 12
@@ -156,6 +158,7 @@ const sendRouteError = (res: Response, error: UserRouteError) => (
  *               full_name:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 150
  *               role:
  *                 type: string
  *                 enum:

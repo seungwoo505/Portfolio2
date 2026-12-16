@@ -1,3 +1,5 @@
+import { parseFlag } from '../../../utils/write-validation';
+
 type BlogRouteError = {
     statusCode: number;
     message: string;
@@ -16,10 +18,7 @@ type BlogStatusUpdateOptions = {
     trueMessage: string;
 };
 
-const {
-    BlogPosts,
-    toBooleanOrNull
-} = require('./common');
+const { BlogPosts } = require('./common');
 const {
     findBlogPostBySlug,
     parseBlogPostSlugParam
@@ -40,7 +39,7 @@ const updateBlogPostStatusBySlug = async ({
     slug,
     trueMessage
 }: BlogStatusUpdateOptions) => {
-    const value = toBooleanOrNull(body?.[field]);
+    const value = parseFlag(body?.[field]);
     if (value === null) {
         return buildStatusError(400, invalidMessage);
     }

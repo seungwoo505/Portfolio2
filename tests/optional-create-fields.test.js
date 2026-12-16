@@ -8,7 +8,7 @@ const { loadUsersRoute } = require('./helpers/admin-auth-route-loader');
 const cases = [
     { name: '관리자', model: ['models', 'admin-users', 'users.ts'], path: '/users', body: { username: 'new-admin', email: 'admin@example.com', password: 'StrongPassword123' } },
     { name: '소셜 링크', model: ['models', 'social-links.ts'], route: ['routes', 'admin', 'profile.ts'], path: '/social-links', body: { platform: 'GitHub', url: 'https://example.com' } },
-    { name: '관심사', model: ['models', 'interests.ts'], route: ['routes', 'admin', 'interests.ts'], path: '/interests', body: { title: '독서', category: '생활' } },
+    { name: '관심사', model: ['models', 'interests.ts'], route: ['routes', 'admin', 'interests.ts'], path: '/interests', body: { title: '독서', category: 'personal' } },
     { name: '태그', model: ['models', 'tags.ts'], route: ['routes', 'admin', 'tags.ts'], path: '/tags', body: { name: '신규태그' } }
 ];
 

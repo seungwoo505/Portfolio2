@@ -1,3 +1,5 @@
+import { isCalendarDate, normalizeDisplayOrder, validateTextFields } from '../../../utils/write-validation';
+
 const {
     getPlainBody,
     hasRequiredStringFields,
@@ -25,11 +27,6 @@ const getExperiencePayload = (req) => (
 );
 
 const experienceTypes = new Set(['work', 'education', 'volunteer', 'certification']);
-const isCalendarDate = (value: unknown) => {
-    if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
-    const date = new Date(value);
-    return Number.isFinite(date.valueOf()) && date.toISOString().slice(0, 10) === value;
-};
 
 const storedDate = (value) => value instanceof Date
     ? value.toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' })
@@ -69,7 +66,9 @@ const validateExperiencePayload = (body, previous?: PreviousExperience) => {
         && (!Array.isArray(body.achievements) || !body.achievements.every((item) => typeof item === 'string'))) {
         return '성과는 문자열 배열이어야 합니다.';
     }
-    return null;
+    return validateTextFields(body, {
+        title: 200, company: 200, company_or_institution: 200, location: 100, description: 'text'
+    }) || normalizeDisplayOrder(body);
 };
 
 module.exports = {

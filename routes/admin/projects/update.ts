@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-const { getTagNamesError } = require('../../../utils/tag-names');
+const { validateProjectFields } = require('./payload');
 
 type ProjectPayload = Record<string, unknown>;
 
@@ -17,6 +17,8 @@ type ProjectUpdateParseResult = {
 
 type ProjectUpdateResult = {
     notFound: true;
+} | {
+    error: string;
 } | {
     project: unknown;
 };
@@ -46,8 +48,8 @@ const parseProjectUpdateRequest = (req: Request): ProjectUpdateParseResult => {
     }
 
     const body = trimStringFields(getPlainBody(req), ['title', 'description']);
-    const tagError = getTagNamesError(body.tags);
-    if (tagError) return { error: { statusCode: 400, message: tagError } };
+    const error = validateProjectFields(body);
+    if (error) return { error: { statusCode: 400, message: error } };
     verboseDebug('projectSlug:', projectSlug);
 
     if (Object.keys(body).length === 0) {
@@ -119,6 +121,7 @@ const updateProjectBySlug = async (
             project: updatedProject
         };
     } catch (updateError) {
+        if (updateError.code === 'INVALID_PROJECT_DATES') return { error: updateError.message };
         logger.error('프로젝트 업데이트 실패', buildErrorLog(updateError, req));
         throw updateError;
     }

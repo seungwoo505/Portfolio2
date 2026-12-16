@@ -39,17 +39,22 @@ const router = express.Router();
  *               title:
  *                 type: string
  *                 minLength: 1
+ *                 maxLength: 200
  *               category:
  *                 type: string
  *                 minLength: 1
+ *                 enum: [technical, personal]
  *               description:
  *                 type: string
  *                 nullable: true
  *               icon:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 100
  *               display_order:
  *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 2147483647
  *             minProperties: 1
  *     responses:
  *       '200':

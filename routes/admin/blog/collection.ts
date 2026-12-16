@@ -16,6 +16,7 @@ const {
 } = require('./common');
 const {
     hasUsableContent,
+    validateBlogFields,
     normalizeBlogContentFields
 } = require('./payload');
 
@@ -30,8 +31,12 @@ const router: Router = express.Router();
  *       - Admin - Blog
  *     security:
  *       - bearerAuth: []
- *     description: blog.read 권한이 필요합니다. 발행·미발행 포스트를 모두 조회합니다.
+ *     description: blog.read 권한이 필요합니다. 상태를 생략하면 발행·미발행 포스트를 모두 조회합니다.
  *     parameters:
+ *       - name: status
+ *         in: query
+ *         description: 발행 여부 필터
+ *         schema: { type: string, enum: [all, published, draft], default: all }
  *       - name: limit
  *         in: query
  *         description: 1~100으로 보정합니다. 정수가 아니면 기본값을 사용합니다.
@@ -161,6 +166,12 @@ const router: Router = express.Router();
  *                     - success
  *                     - data
  *                     - pagination
+ *       '400':
+ *         description: 올바르지 않은 발행 상태
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  *       '401':
  *         description: 인증 토큰이 없거나 유효하지 않음
  *         content:
@@ -200,7 +211,7 @@ const router: Router = express.Router();
  *                 description: 공백만 있는 제목은 허용하지 않습니다.
  *                 minLength: 1
  *                 pattern: \S
- *                 maxLength: 255
+ *                 maxLength: 300
  *                 example: 새 블로그 글
  *               slug:
  *                 type: string
@@ -234,19 +245,17 @@ const router: Router = express.Router();
  *                 maxLength: 500
  *               is_published:
  *                 type: boolean
- *                 description: 발행 여부 null은 false로 저장합니다.
+ *                 description: 발행 여부
  *                 default: false
- *                 nullable: true
  *               is_featured:
  *                 type: boolean
- *                 description: 추천 여부 null은 false로 저장합니다.
+ *                 description: 추천 여부
  *                 default: false
- *                 nullable: true
  *               meta_title:
  *                 type: string
  *                 description: SEO 제목
  *                 nullable: true
- *                 maxLength: 255
+ *                 maxLength: 300
  *               meta_description:
  *                 type: string
  *                 description: SEO 설명
@@ -256,7 +265,7 @@ const router: Router = express.Router();
  *                 description: SEO 키워드
  *                 nullable: true
  *               tags:
- *                 description: 태그 이름 배열 또는 쉼표로 구분한 문자열입니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
+ *                 description: 태그 이름은 각각 100자까지 허용하며 배열 또는 쉼표로 구분한 문자열로 받습니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
  *                 oneOf:
  *                   - type: array
  *                     items:
@@ -462,12 +471,14 @@ router.get('/blog/posts', authenticateToken, requirePermission('blog.read'), asy
             maxLimit: 100
         });
 
+        const status = req.query.status ?? 'all';
+        if (typeof status !== 'string' || !['all', 'published', 'draft'].includes(status)) {
+            return res.status(400).json({ success: false, message: '발행 상태를 확인해 주세요.' });
+        }
+        const filters = { status, published_only: false };
         const [posts, total] = await Promise.all([
-            BlogPosts.getAll(limit, offset, false),
-            BlogPosts.getCountWithFilters({
-                status: 'all',
-                published_only: false
-            })
+            status === 'all' ? BlogPosts.getAll(limit, offset, false) : BlogPosts.getWithFilters({ ...filters, limit, offset }),
+            BlogPosts.getCountWithFilters(filters)
         ]);
 
         res.json({
@@ -483,8 +494,6 @@ router.get('/blog/posts', authenticateToken, requirePermission('blog.read'), asy
     }
 });
 
-const { getTagNamesError } = require('../../../utils/tag-names');
-
 router.post('/blog/posts',
     authenticateToken,
     requirePermission('blog.create'),
@@ -492,8 +501,8 @@ router.post('/blog/posts',
     async (req: Request, res: Response) => {
         try {
             const body = normalizeBlogContentFields(getPlainBody(req));
-            const tagError = getTagNamesError(body.tags);
-            if (tagError) return res.status(400).json({ success: false, message: tagError });
+            const error = validateBlogFields(body);
+            if (error) return res.status(400).json({ success: false, message: error });
 
             if (!hasRequiredStringFields(body, ['title']) || !hasUsableContent(body)) {
                 return res.status(400).json({

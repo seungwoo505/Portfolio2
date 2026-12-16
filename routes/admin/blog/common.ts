@@ -2,7 +2,6 @@ const { logger, buildErrorLog } = require('../common');
 const BlogPosts = require('../../../models/blog-posts');
 const CacheUtils = require('../../../utils/cache');
 const { parsePagination } = require('../../../utils/pagination');
-const { toBooleanOrNull } = require('../../../utils/filter-values');
 const { parseSlugParam } = require('../../../utils/route-params');
 const {
     getPlainBody,
@@ -25,7 +24,6 @@ module.exports = {
     parsePagination,
     parseSlugParam,
     requirePermission,
-    toBooleanOrNull,
     trimStringFields
 };
 

@@ -1,4 +1,6 @@
-const { toBooleanOrNull, toStringValue } = require('../../../utils/filter-values');
+import { parseFlag, validateTextFields } from '../../../utils/write-validation';
+
+const { toStringValue } = require('../../../utils/filter-values');
 
 const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 
@@ -94,9 +96,9 @@ const normalizeSkillPayload = (body: Record<string, any> = {}, { requireRequired
     }
 
     if (hasOwn(body, 'years_of_experience')) {
-        const yearsOfExperience = parseNumber(body.years_of_experience, { min: 0 });
-        if (yearsOfExperience === undefined) {
-            return { error: '경력 연수는 0 이상의 숫자여야 합니다.' };
+        const yearsOfExperience = parseNumber(body.years_of_experience, { min: 0, max: 99.9 });
+        if (yearsOfExperience === undefined || (yearsOfExperience !== null && !Number.isInteger(yearsOfExperience * 10))) {
+            return { error: '경력 연수는 0부터 99.9 사이의 숫자로 소수 첫째 자리까지 입력해 주세요.' };
         }
         payload.years_of_experience = yearsOfExperience;
     } else if (requireRequired) {
@@ -114,7 +116,7 @@ const normalizeSkillPayload = (body: Record<string, any> = {}, { requireRequired
     }
 
     if (hasOwn(body, 'display_order')) {
-        const displayOrder = parseNumber(body.display_order, { integer: true, min: 0 });
+        const displayOrder = parseNumber(body.display_order, { integer: true, min: 0, max: 2147483647 });
         if (displayOrder === undefined || displayOrder === null) {
             return { error: '표시 순서는 0 이상의 숫자여야 합니다.' };
         }
@@ -124,7 +126,7 @@ const normalizeSkillPayload = (body: Record<string, any> = {}, { requireRequired
     }
 
     if (hasOwn(body, 'is_featured')) {
-        const isFeatured = toBooleanOrNull(body.is_featured);
+        const isFeatured = parseFlag(body.is_featured);
         if (isFeatured === null) {
             return { error: '추천 상태는 boolean 값이어야 합니다.' };
         }
@@ -133,7 +135,8 @@ const normalizeSkillPayload = (body: Record<string, any> = {}, { requireRequired
         payload.is_featured = false;
     }
 
-    return { data: payload };
+    const error = validateTextFields(payload, { name: 100, icon: 100, color: 7 });
+    return error ? { error } : { data: payload };
 };
 
 module.exports = {
@@ -141,7 +144,6 @@ module.exports = {
     normalizeSkillPayload,
     parseNumber,
     setStringField,
-    toBooleanOrNull,
     toStringValue
 };
 export {};

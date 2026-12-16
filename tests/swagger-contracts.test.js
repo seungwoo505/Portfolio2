@@ -24,6 +24,27 @@ const assertResponseMatches = (spec, path, method, response) => {
     assert.equal(validate(response.body), true, JSON.stringify(validate.errors));
 };
 
+test('관리자 API 문서가 저장 한도와 상태 필터, 중복 태그 응답을 안내한다', () => {
+    const { paths } = getSpec();
+    const fields = operation => operation.requestBody.content['application/json'].schema.properties;
+    for (const [path, limit] of [['/admin/blog/posts', 300], ['/admin/projects', 200]]) {
+        const list = paths[path].get;
+        assert.deepEqual(list.parameters.find(p => p.name === 'status').schema.enum, ['all', 'published', 'draft']);
+        assert.ok(list.responses['400']);
+        for (const operation of [paths[path].post, paths[path + '/slug/{slug}'].put]) {
+            const request = fields(operation);
+            assert.equal(request.title.maxLength, limit);
+            assert.notEqual(request.is_published.nullable, true);
+        }
+    }
+    for (const op of [paths['/admin/tags'].post, paths['/admin/tags/{id}'].put]) {
+        assert.deepEqual(fields(op).type.enum, ['general', 'blog', 'project']);
+        assert.ok(op.responses['409']);
+    }
+    assert.equal(fields(paths['/admin/skills'].post).years_of_experience.maximum, 99.9);
+    assert.equal(fields(paths['/admin/personal-info'].put).name.maxLength, 150);
+});
+
 test('MY_HOST가 프런트엔드 주소여도 문서는 현재 API 서버로만 요청한다', async () => {
     const original = { NODE_ENV: process.env.NODE_ENV, MY_HOST: process.env.MY_HOST };
     let server;

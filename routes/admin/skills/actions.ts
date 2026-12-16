@@ -1,3 +1,5 @@
+import { parseFlag } from '../../../utils/write-validation';
+
 const express = require('express');
 const { authenticateToken, requirePermission, logActivity } = require('../../../middleware/auth');
 const { parsePositiveIntegerParam } = require('../../../utils/route-params');
@@ -6,8 +8,7 @@ const {
     Skills,
     buildErrorLog,
     logger,
-    parseNumber,
-    toBooleanOrNull
+    parseNumber
 } = require('./common');
 const {
     buildDisplayOrderConflictMessage,
@@ -125,6 +126,7 @@ const router = express.Router();
  *                 description: 0 이상의 정수입니다. 정수 문자열도 허용하며 null·빈 문자열·소수는 허용하지 않습니다.
  *                 minimum: 0
  *                 example: 1
+ *                 maximum: 2147483647
  *             required:
  *               - display_order
  *     responses:
@@ -190,7 +192,7 @@ router.patch('/skills/:id/featured',
                 });
             }
 
-            const isFeatured = toBooleanOrNull(req.body?.is_featured);
+            const isFeatured = parseFlag(req.body?.is_featured);
 
             if (isFeatured === null) {
                 return res.status(400).json({
@@ -249,7 +251,7 @@ router.patch('/skills/:id/order',
                 });
             }
 
-            const displayOrder = parseNumber(req.body?.display_order, { integer: true, min: 0 });
+            const displayOrder = parseNumber(req.body?.display_order, { integer: true, min: 0, max: 2147483647 });
 
             if (displayOrder === undefined || displayOrder === null) {
                 return res.status(400).json({

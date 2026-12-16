@@ -33,7 +33,7 @@ const router: Router = express.Router();
  *       - in: query
  *         name: popular
  *         required: false
- *         description: true/1/yes/on이면 사용 횟수가 1 이상인 태그를 조회합니다. false/0/no/off 또는 생략이면 전체 목록을 조회합니다. 다른 값은 400입니다.
+ *         description: true이면 발행된 블로그 글에 연결된 태그만 집계합니다. type=project일 때는 발행된 프로젝트만 집계합니다. false 또는 생략하면 전체 목록을 조회합니다.
  *         schema:
  *           type: boolean
  *           default: false
@@ -119,7 +119,7 @@ router.get('/tags', preventContentCaching, async (req: Request, res: Response) =
             return badRequest(res, 'popular 값은 boolean이어야 합니다.');
         }
 
-        const data = popular.value === true ? await Tags.getPopular(limit, { type }) : await Tags.getAll({ type });
+        const data = popular.value === true ? await Tags.getPopular(limit, { type, publicOnly: true }) : await Tags.getAll({ type });
         return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '태그 정보를 가져오는데 실패했습니다.');

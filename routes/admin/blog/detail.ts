@@ -246,7 +246,7 @@ const sendRouteError = (res: Response, error: BlogRouteError) => (
  *                 description: 공백만 있는 제목은 허용하지 않습니다.
  *                 minLength: 1
  *                 pattern: \S
- *                 maxLength: 255
+ *                 maxLength: 300
  *                 example: 새 블로그 글
  *               slug:
  *                 type: string
@@ -267,7 +267,7 @@ const sendRouteError = (res: Response, error: BlogRouteError) => (
  *                   blocks: []
  *               content_html:
  *                 type: string
- *                 description: HTML 본문
+ *                 description: content를 수정하면서 HTML을 생략하면 이전 HTML을 비우고 새 원문을 표시합니다.
  *                 nullable: true
  *               content_text:
  *                 type: string
@@ -281,16 +281,14 @@ const sendRouteError = (res: Response, error: BlogRouteError) => (
  *               is_published:
  *                 type: boolean
  *                 description: 발행 여부
- *                 nullable: true
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부
- *                 nullable: true
  *               meta_title:
  *                 type: string
  *                 description: SEO 제목
  *                 nullable: true
- *                 maxLength: 255
+ *                 maxLength: 300
  *               meta_description:
  *                 type: string
  *                 description: SEO 설명
@@ -300,7 +298,7 @@ const sendRouteError = (res: Response, error: BlogRouteError) => (
  *                 description: SEO 키워드
  *                 nullable: true
  *               tags:
- *                 description: 태그 이름 배열 또는 쉼표로 구분한 문자열입니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
+ *                 description: 태그 이름은 각각 100자까지 허용하며 배열 또는 쉼표로 구분한 문자열로 받습니다. 수정 시 빈 배열로 연결을 모두 해제합니다.
  *                 oneOf:
  *                   - type: array
  *                     items:

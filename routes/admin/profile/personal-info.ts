@@ -1,3 +1,5 @@
+import { validateTextFields } from '../../../utils/write-validation';
+
 const express = require('express');
 const { logger, buildErrorLog } = require('../common');
 const PersonalInfo = require('../../../models/personal-info');
@@ -117,12 +119,15 @@ const router = express.Router();
  *               name:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 150
  *               full_name:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 150
  *               title:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 200
  *               bio:
  *                 type: string
  *                 nullable: true
@@ -132,33 +137,43 @@ const router = express.Router();
  *               email:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 255
  *               phone:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 50
  *               location:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 255
  *               avatar_url:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 500
  *               profile_image:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 500
  *               resume_url:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 500
  *               github_url:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 500
  *               linkedin_url:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 500
  *               twitter_url:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 500
  *               instagram_url:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 500
  *             minProperties: 1
  *     responses:
  *       '200':
@@ -278,6 +293,13 @@ router.put('/personal-info',
                     message: '수정할 개인 정보가 필요합니다.'
                 });
             }
+
+            const error = validateTextFields(body, {
+                name: 150, full_name: 150, title: 200, bio: 'text', about: 'longtext',
+                email: 255, phone: 50, location: 255, profile_image: 500, avatar_url: 500,
+                resume_url: 500, github_url: 500, linkedin_url: 500, twitter_url: 500, instagram_url: 500
+            });
+            if (error) return res.status(400).json({ success: false, message: error });
 
             const profile = await PersonalInfo.update(body);
             CacheUtils.invalidateResources('personal_info');

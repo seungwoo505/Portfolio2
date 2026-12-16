@@ -39,15 +39,20 @@ const router = express.Router();
  *               platform:
  *                 type: string
  *                 minLength: 1
+ *                 maxLength: 50
  *               url:
  *                 type: string
  *                 minLength: 1
  *                 example: https://example.com
+ *                 maxLength: 255
  *               icon:
  *                 type: string
  *                 nullable: true
+ *                 maxLength: 100
  *               display_order:
  *                 type: integer
+ *                 minimum: 0
+ *                 maximum: 2147483647
  *               is_active:
  *                 type: boolean
  *             minProperties: 1

@@ -1,4 +1,31 @@
+import { isCalendarDate, normalizeDisplayOrder, normalizeFlags, validateTextFields } from '../../../utils/write-validation';
+const { getTagNamesError } = require('../../../utils/tag-names');
+
 type ProjectPayload = Record<string, unknown>;
+
+const validateProjectFields = (body: ProjectPayload): string | null => {
+    if (body.status === 'planning') body.status = 'planned';
+    if (Object.hasOwn(body, 'status') && !['planned', 'in_progress', 'completed'].includes(body.status as string)) {
+        return '프로젝트 상태는 예정, 진행 중, 완료 중 하나를 선택해 주세요.';
+    }
+    for (const field of ['start_date', 'end_date']) {
+        if (body[field] === '') body[field] = null;
+        if (body[field] != null && !isCalendarDate(body[field])) {
+            return '프로젝트 날짜를 YYYY-MM-DD 형식으로 입력해 주세요.';
+        }
+    }
+    if (body.start_date && body.end_date && body.start_date > body.end_date) {
+        return '종료일은 시작일보다 빠를 수 없습니다.';
+    }
+    return getTagNamesError(body.tags)
+        || validateTextFields(body, {
+            title: 200, thumbnail_image: 255, featured_image: 3000, demo_url: 500, project_url: 500, github_url: 500,
+            description: 'text', excerpt: 'text', meta_description: 'text', meta_keywords: 'text',
+            detailed_description: 'longtext', content: 'longtext', content_html: 'longtext', content_text: 'longtext'
+        })
+        || normalizeFlags(body, ['is_published', 'is_featured', 'is_ongoing'])
+        || normalizeDisplayOrder(body);
+};
 
 const normalizeUndefinedFields = (body: ProjectPayload): ProjectPayload => {
     const normalizedData: ProjectPayload = {};
@@ -33,6 +60,7 @@ const normalizeProjectContentFields = (body: ProjectPayload, { partial = false }
 };
 
 module.exports = {
+    validateProjectFields,
     normalizeProjectContentFields,
     normalizeUndefinedFields
 };

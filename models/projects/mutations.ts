@@ -93,13 +93,24 @@ module.exports = {
      */
     async update(id, data) {
         const normalizedTags = normalizeTagNames(data.tags);
-        const { title, slug: providedSlug, description, detailed_description, content, content_json, content_html, content_text, excerpt, meta_description, thumbnail_image, featured_image, demo_url, project_url, github_url, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order, meta_keywords, tags } = data;
+        const { title, slug: providedSlug, description, detailed_description, content, excerpt, meta_description, thumbnail_image, featured_image, demo_url, project_url, github_url, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order, meta_keywords } = data;
+        const reset = content === undefined ? undefined : null;
+        const { content_json = reset, content_html = reset, content_text = content } = data;
         const finalDemoUrl = hasOwn(data, 'demo_url')
             ? demo_url
             : (hasOwn(data, 'project_url') ? project_url : undefined);
 
         return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
+            // 한쪽 날짜만 바뀔 때는 동시에 들어온 다른 수정까지 반영해 검사한다.
+            if ((start_date && end_date === undefined) || (end_date && start_date === undefined)) {
+                const previous = await db.querySingle('SELECT start_date, end_date FROM projects WHERE id = ? FOR UPDATE', [id]);
+                const start = start_date ?? previous?.start_date;
+                const end = end_date ?? previous?.end_date;
+                if (start && end && start > end) {
+                    throw Object.assign(new Error('종료일은 시작일보다 빠를 수 없습니다.'), { code: 'INVALID_PROJECT_DATES' });
+                }
+            }
             let slug = null;
 
             if (providedSlug !== undefined) {

@@ -78,7 +78,9 @@ module.exports = {
      */
     async _update(id, data) {
         const normalizedTags = normalizeTagNames(data.tags);
-        const { title, slug, excerpt, content, content_json, content_html, content_text, featured_image, is_published, is_featured, meta_title, meta_description, meta_keywords, tags } = data;
+        const { title, slug, excerpt, content, featured_image, is_published, is_featured, meta_title, meta_description, meta_keywords, tags } = data;
+        const reset = content === undefined ? undefined : null;
+        const { content_json = reset, content_html = reset, content_text = content } = data;
 
         return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);

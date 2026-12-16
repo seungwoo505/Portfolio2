@@ -1,4 +1,5 @@
-const { toBooleanOrNull } = require('../../../utils/filter-values');
+import { parseFlag, validateTextFields } from '../../../utils/write-validation';
+
 const { normalizeSettingValue } = require('../../../utils/setting-values');
 const { validateFeature } = require('../../../utils/site-features');
 const { SHOWCASE_KEY } = require('../../../utils/contribution-showcase');
@@ -45,7 +46,7 @@ const normalizeSettingConfig = (key, config) => {
 
     let isPublic;
     if (hasOwn(config, 'is_public')) {
-        isPublic = Array.isArray(config.is_public) ? null : toBooleanOrNull(config.is_public);
+        isPublic = parseFlag(config.is_public);
         if (isPublic === null) {
             return {
                 error: `${settingKey} 공개 여부는 boolean이어야 합니다.`
@@ -64,6 +65,8 @@ const normalizeSettingConfig = (key, config) => {
             };
         }
         description = typeof config.description === 'string' ? config.description.trim() : null;
+        const error = validateTextFields({ description }, { description: 'text' });
+        if (error) return { error };
     }
 
     return {

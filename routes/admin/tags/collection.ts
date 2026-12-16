@@ -140,14 +140,13 @@ const router = express.Router();
  *                 type: string
  *                 description: 색상
  *                 nullable: true
- *                 maxLength: 20
+ *                 maxLength: 7
  *                 default: null
  *               type:
  *                 type: string
- *                 description: 태그 유형. 임의 문자열이며 enum 제한은 없습니다.
- *                 nullable: true
- *                 maxLength: 50
+ *                 description: 태그 유형
  *                 default: general
+ *                 enum: [general, blog, project]
  *             required:
  *               - name
  *     responses:
@@ -221,6 +220,12 @@ const router = express.Router();
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
+ *       '409':
+ *         description: 이미 등록된 태그 이름 또는 주소
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  *       '500':
  *         description: 서버 또는 권한 확인 오류
  *         content:
@@ -259,6 +264,9 @@ router.post('/tags', authenticateToken, requirePermission('tags.create'), logAct
         CacheUtils.invalidateResources('tags', 'projects', 'blog');
         res.status(201).json({ success: true, message: '태그가 생성되었습니다.', data: created });
     } catch (error) {
+        if (error.code === 'ER_DUP_ENTRY') {
+            return res.status(409).json({ success: false, message: '이미 등록된 태그 이름 또는 주소입니다.' });
+        }
         res.status(500).json({ success: false, message: '태그 생성에 실패했습니다.' });
     }
 });
