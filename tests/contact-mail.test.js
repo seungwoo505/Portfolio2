@@ -86,8 +86,33 @@ test('문의 저장 후 접수 확인과 담당자 알림을 따로 보내고 �
     const alert = messages.get('seungwoo@noonday.io');
     assert.match(alert.mimeHeaders, /^To: seungwoo@noonday\.io$/m);
     assert.match(alert.mimeHeaders, /^Reply-To: guest\+web@example\.org$/m);
-    assert.equal(alert.subject, '[문의] 함께할 프로젝트');
+    assert.equal(alert.subject, '[문의] 함께할 프로젝트 · 포트폴리오');
     assert.equal(alert.text, '방문자 <guest+web@example.org>\n\n' + inquiry.message);
+});
+
+test('담당자 알림에는 API 호스트의 고유 식별자를 쓰고 대괄호 뒤에도 알림 출처가 남는다', async () => {
+    const { router, deliveries } = captureContactMail();
+    const subject = '[채용] Backend';
+    const fields = { subject, email: 'guest@gmail.com', messageId: '<fake@other.example>' };
+    for (const message of ['같은 제목의 첫 문의', '같은 제목의 두 번째 문의']) {
+        assert.equal((await post(router, { ...fields, message })).status, 201);
+    }
+    const ids = new Set();
+    for (const { options, mime } of deliveries) {
+        const mail = await mime;
+        const headers = mail.message.toString().split(/\r?\n\r?\n/)[0];
+        assert.doesNotMatch(headers, /fake@other\.example/);
+        if (options.to === 'guest@gmail.com') {
+            assert.doesNotMatch(mail.messageId, /@api\.noonday\.io>/);
+            continue;
+        }
+        assert.match(headers, /^Message-ID: <[\da-f-]+@api\.noonday\.io>$/m);
+        assert.match(headers, /^Auto-Submitted: auto-generated$/m);
+        assert.match(headers, /^Reply-To: guest@gmail\.com$/m);
+        assert.equal(options.subject, '[문의] [채용] Backend · 포트폴리오');
+        ids.add(mail.messageId);
+    }
+    assert.equal(ids.size, 2);
 });
 
 test('이름과 제목의 줄바꿈이 알림의 추가 헤더로 해석되지 않고 제목은 생략할 수 있다', async () => {
@@ -101,7 +126,7 @@ test('이름과 제목의 줄바꿈이 알림의 추가 헤더로 해석되지 �
             assert.doesNotMatch(mail.message.toString().split(/\r?\n\r?\n/)[0], /^(?:B?Cc):/im);
             assert.doesNotMatch(options.subject, /[\r\n]/);
             assert.match(options.text, /^방문 자 /);
-            if (!subject && options.to === 'seungwoo@noonday.io') assert.equal(options.subject, '[문의] (제목 없음)');
+            if (!subject && options.to === 'seungwoo@noonday.io') assert.equal(options.subject, '[문의] (제목 없음) · 포트폴리오');
         }
     }
 });

@@ -1,5 +1,6 @@
 import type { Transporter } from 'nodemailer';
 
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const nodemailer = require('nodemailer');
 const logger = require('../log');
@@ -67,7 +68,8 @@ async function sendContactEmails(transport: Transporter, { id, name, email, subj
             recipient: 'owner',
             to: owner,
             replyTo: email,
-            subject: `[문의] ${title}`,
+            messageId: `<${randomUUID()}@api.noonday.io>`,
+            subject: `[문의] ${title} · 포트폴리오`,
             headers: { 'Auto-Submitted': 'auto-generated' },
             text: `${displayName} <${email}>\n\n${message}`
         }
