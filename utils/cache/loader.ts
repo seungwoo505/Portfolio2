@@ -1,3 +1,6 @@
+import { isShared } from '../redis-cache/shared';
+import { responseKey } from './shared-responses';
+
 const { logger, pendingCacheLoads } = require('./store');
 
 type CacheContext = {
@@ -16,7 +19,13 @@ module.exports = {
         fetchFunction: () => Promise<unknown> | unknown,
         ttl = 600
     ): Promise<unknown> {
-        const cached = this.get(key);
+        const shared = isShared() ? require('../redis-cache') : null;
+        if (shared) {
+            const versioned = await responseKey(key);
+            if (!versioned) return await fetchFunction();
+            key = versioned;
+        }
+        const cached = shared ? (await shared.get(key))?.data : this.get(key);
         if (cached !== undefined) {
             return cached;
         }
@@ -36,7 +45,8 @@ module.exports = {
                 const result = await fetchFunction();
                 // 무효화 이전에 시작한 조회가 오래된 데이터를 다시 저장하지 않게 한다.
                 if (!load.invalidated) {
-                    this.set(key, result, ttl);
+                    if (shared) await shared.set(key, { data: result }, ttl);
+                    else this.set(key, result, ttl);
                 }
                 return result;
             } catch (error) {

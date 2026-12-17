@@ -13,7 +13,7 @@ type IncrementViewOptions = {
     req: Request;
     loadTarget: () => Promise<ViewTarget | null>;
     increment: (id: number) => Promise<boolean>;
-    invalidate?: () => void;
+    invalidate?: () => unknown;
 };
 
 const getClientFingerprint = (req: Request): string => hashCachePart([
@@ -33,7 +33,8 @@ const incrementViewOnce = async ({ resourceType, slug, req, loadTarget, incremen
     if (!target) return null;
 
     const dedupeKey = getViewDedupeKey(resourceType, slug, req);
-    if (!CacheUtils.claim(dedupeKey, PUBLIC_VIEW_DEDUPE_TTL_SECONDS)) {
+    const token = await CacheUtils.claim(dedupeKey, PUBLIC_VIEW_DEDUPE_TTL_SECONDS);
+    if (!token) {
         return { counted: false, view_count: target.view_count };
     }
 
@@ -41,13 +42,13 @@ const incrementViewOnce = async ({ resourceType, slug, req, loadTarget, incremen
     try {
         counted = await increment(target.id);
     } catch (error) {
-        CacheUtils.release(dedupeKey);
+        await CacheUtils.release(dedupeKey, token);
         throw error;
     }
 
     if (counted) {
         try {
-            invalidate?.();
+            await invalidate?.();
         } catch (error) {
             logger.error('조회수 캐시 무효화 실패', {
                 requestId: req.requestId,
@@ -57,7 +58,7 @@ const incrementViewOnce = async ({ resourceType, slug, req, loadTarget, incremen
             });
         }
     } else {
-        CacheUtils.release(dedupeKey);
+        await CacheUtils.release(dedupeKey, token);
     }
 
     try {

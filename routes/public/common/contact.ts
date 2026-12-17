@@ -33,7 +33,7 @@ const notifyContact = async (transport, inquiry) => {
         // 한 문의의 접수 확인과 담당자 알림은 같은 발송 한도를 사용한다.
         const recipient = hashCachePart(inquiry.email);
         for (let slot = 0; slot < CONTACT_RECENT_IP_MAX; slot++) {
-            if (CacheUtils.claim(cacheKey('contact_mail', recipient, slot), CONTACT_RECENT_WINDOW_HOURS * 3600)) {
+            if (await CacheUtils.claim(cacheKey('contact_mail', recipient, slot), CONTACT_RECENT_WINDOW_HOURS * 3600)) {
                 await sendContactEmails(transport, inquiry);
                 return;
             }

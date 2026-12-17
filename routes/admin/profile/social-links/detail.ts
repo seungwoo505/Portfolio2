@@ -228,7 +228,7 @@ router.put('/social-links/:id',
             }
 
             const link = await SocialLinks.update(linkId, body);
-            CacheUtils.invalidateResources('social_links');
+            await CacheUtils.invalidateResources('social_links');
             res.json({
                 success: true,
                 message: '소셜 링크가 업데이트되었습니다.',
@@ -267,7 +267,7 @@ router.delete('/social-links/:id',
             }
 
             await SocialLinks.delete(linkId);
-            CacheUtils.invalidateResources('social_links');
+            await CacheUtils.invalidateResources('social_links');
             res.json({
                 success: true,
                 message: '소셜 링크가 삭제되었습니다.'

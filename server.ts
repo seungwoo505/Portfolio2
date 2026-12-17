@@ -18,8 +18,25 @@ if (!productionEnvValidation.ok) {
 }
 
 app.locals.contactTransport = loadContactTransport();
+app.locals.pendingContactNotifications = new Set<Promise<void>>();
 const server: Server = http.createServer(app);
 const bindHost = process.env.BIND_HOST?.trim() || undefined;
+
+if (process.env.PORTFOLIO_WORKERS === '2') {
+    let stopping = false;
+    const drain = () => {
+        if (stopping) return;
+        stopping = true;
+        setTimeout(() => process.exit(1), 12000).unref();
+        server.close(async () => {
+            await Promise.allSettled(app.locals.pendingContactNotifications);
+            await Promise.allSettled([require('./db').end(), require('./utils/redis-cache').disconnect()]);
+            process.exit(0);
+        });
+    };
+    process.on('SIGTERM', drain);
+    process.on('SIGINT', drain);
+}
 
 logger.info("포트폴리오 서버 시작 중...");
 logger.info("환경 설정", {

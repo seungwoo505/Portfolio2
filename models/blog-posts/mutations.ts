@@ -169,7 +169,7 @@ module.exports = {
      */
     async create(data, { returnRecord = false } = {}) {
         const result = await this._create(data, { returnRecord });
-        this.invalidateCache();
+        await this.invalidateCache();
         return result;
     },
 
@@ -181,7 +181,7 @@ module.exports = {
      */
     async update(id, data) {
         const result = await this._update(id, data);
-        this.invalidateCache(id);
+        await this.invalidateCache(id);
         return result;
     },
 
@@ -192,7 +192,7 @@ module.exports = {
      */
     async delete(id) {
         const result = await this._delete(id);
-        this.invalidateCache(id);
+        await this.invalidateCache(id);
         return result;
     }
 };

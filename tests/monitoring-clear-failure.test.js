@@ -12,7 +12,11 @@ const loadCacheClearRoute = ({ connected, flushFails = false }) => {
     const redis = {
         isConnected: connected,
         ensureConnected: async () => connected,
-        client: { flushAll: async () => { if (flushFails) throw new Error('Redis 명령 실패'); } },
+        client: { incr: async key => {
+            assert.equal(key, 'portfolio:v1:cache:revision');
+            if (flushFails) throw new Error('Redis 명령 실패');
+            return 1;
+        } },
         runWithClient: commands.runWithClient,
         flush: commands.flush
     };

@@ -238,7 +238,7 @@ router.post('/social-links',
             }
 
             const link = await SocialLinks.create(body, { returnRecord: true });
-            CacheUtils.invalidateResources('social_links');
+            await CacheUtils.invalidateResources('social_links');
             res.status(201).json({
                 success: true,
                 message: '소셜 링크가 생성되었습니다.',

@@ -76,6 +76,14 @@ jobs:
           npm ci --include=dev --include=optional
           npm test
           npm run check:mcp
+      - name: 공유 저장소와 API 워커 복구 검사
+        working-directory: backend
+        run: |
+          if ! command -v redis-server >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends redis-server
+          fi
+          npm run test:cluster
       - name: 프런트 검사와 격리 빌드
         working-directory: frontend
         run: |
@@ -85,6 +93,8 @@ jobs:
           npm run isolated:build
       - name: 격리 환경 브라우저 검사
         working-directory: frontend
+        env:
+          PORTFOLIO_CLUSTER_LAUNCHER: ${{ github.workspace }}/backend/scripts/cluster.cjs
         run: |
           node node_modules/playwright/cli.js install --with-deps chromium --only-shell
           npm run isolated:check

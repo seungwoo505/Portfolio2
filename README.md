@@ -263,8 +263,8 @@ TRUST_PROXY=1
 ### **선택적 환경 변수**
 
 ```env
-# Redis를 사용하려면 소켓 경로를 지정합니다. 기존 NAS 예시: /run/synocached.sock
-# 비워 두면 관리자 모니터링은 Redis를 미연결 상태로 표시합니다.
+# 소켓을 지정하면 TCP 연결보다 우선합니다. OCI의 두 워커는 기본적으로 127.0.0.1:6379를 사용합니다.
+# 단일 프로세스에서 공유 기능을 시험하려면 PORTFOLIO_VALKEY_PORT를 지정하세요.
 REDIS_SOCKET=
 REDIS_RETRY_DELAY_MS=30000
 
@@ -515,8 +515,8 @@ erDiagram
 
 ### **캐싱 전략**
 
-- **Redis** — 소켓을 설정하면 관리자 모니터링에서 연결 상태와 캐시 통계를 조회할 수 있습니다.
-- **인메모리 캐시** — 공개 콘텐츠와 설정값을 캐싱합니다.
+- **Valkey**에서 로그인과 API 요청 한도, 조회수와 문의 중복 방지, 수신자별 메일 발송 한도를 공유합니다. 각 키는 기한이 지나면 만료됩니다. 관리자 모니터링에서는 기존 Redis 항목으로 연결을 확인합니다.
+- **응답 캐시**는 공개 소셜 링크와 기존 공개 블로그 목록 캐시에만 적용합니다. 공개 글과 프로젝트의 상세 조회, 필터가 적용된 목록, 관리자 초안 조회는 DB에서 읽습니다. 관리자가 캐시를 초기화하면 `portfolio:v1:cache:revision`만 증가하고 이전 응답은 TTL이 지나면 사라집니다. 요청 제한과 중복 기록은 보존됩니다.
 - **HTTP 캐시**: 정적 파일 캐싱 헤더
 
 ### **데이터베이스 최적화**
@@ -535,7 +535,15 @@ erDiagram
 
 OCI에서는 [GitHub Actions](.github/workflows/portfolio-release.yml)가 API와 웹을 함께 검증하고 배포합니다. 각 저장소의 `PORTFOLIO_AUTO_DEPLOY`가 `true`이면 해당 `main` 변경 시 배포합니다. API는 systemd를 통해 `127.0.0.1:3333`에서 실행됩니다. 서버 초기화와 첫 배포는 Portfolio2 작업 폴더의 `deploy/ansible/README.md`를 따릅니다.
 
-### **PM2를 사용한 배포**
+### **OCI의 Node.js 내장 클러스터**
+
+두 systemd 서비스의 공통 실행 파일 `portfolio-node`는 릴리스에 [scripts/cluster.cjs](scripts/cluster.cjs)가 있으면 해당 스크립트에 기존 실행 인자를 전달합니다. 이전 릴리스에는 기존 단일 프로세스 실행 방식을 사용합니다. API와 웹은 각각 주 프로세스 하나와 워커 두 개로 실행됩니다. API의 DB 연결 상한은 워커당 15개입니다. 로그 파일은 워커 번호로 구분합니다.
+
+API는 로컬 Valkey에 연결합니다. 연결 장애 시 공개 읽기 요청에는 워커별 임시 한도를 적용하며 캐시가 필요하면 DB에서 직접 읽습니다. 로그인, 관리자 요청 및 중복 처리를 막아야 하는 쓰기는 공유 상태를 확인할 수 없을 때 HTTP 503으로 응답합니다. 서비스 종료 시 API는 진행 중인 요청과 문의 알림을 최대 12초 동안 기다립니다.
+
+로컬에서 `redis-server`를 PATH에 추가하거나 `VALKEY_SERVER`에 `valkey-server` 실행 파일 경로를 설정한 뒤 `npm run test:cluster`를 실행합니다. 이 검사는 별도 루프백 포트와 영속화가 꺼진 임시 저장소를 사용합니다. 클러스터 실행은 `node scripts/cluster.cjs --import tsx server.ts`로 확인할 수 있습니다.
+
+### **PM2를 사용한 별도 배포**
 
 저장소에 포함된 `ecosystem.config.cjs`는 PM2 cluster 모드로 서버를 실행합니다. 저사양 서버의 메모리 사용량을 줄이기 위해 기본 워커 수는 `1`이며, 운영 서버 자원에 맞춰 `PM2_INSTANCES=max` 또는 숫자로 조정할 수 있습니다.
 PM2 npm 스크립트는 운영 서버에 전역 설치된 `pm2`를 사용합니다. 기본 PM2 홈을 공유하므로 `pm2 list`에서 프론트엔드와 백엔드 프로세스를 함께 확인할 수 있습니다.
@@ -568,7 +576,7 @@ npm run pm2:startup
 PM2_INSTANCES=max npm run pm2:start:prod
 ```
 
-PM2 cluster 모드에서는 `express-rate-limit`와 `node-cache`의 메모리 상태가 워커별로 분리됩니다. 현재 기본값은 메모리 사용량을 낮추기 위해 `1`개 워커로 시작하며, 전체 워커가 공유하는 rate limit이나 캐시가 필요해지면 Redis 기반 store로 확장하는 것이 좋습니다.
+PM2 구성을 따로 사용할 때는 내장 클러스터 실행기를 중첩하지 마세요. 여러 프로세스에서 요청 제한과 캐시를 공유하려면 `PORTFOLIO_VALKEY_PORT`에 로컬 Valkey 포트를 지정하세요.
 
 `npm run pm2:start:prod`는 `NODE_ENV=production`으로 실행되므로 운영 환경 변수 검증을 통과해야 합니다. 특히 `JWT_SECRET`, `JWT_REFRESH_SECRET`은 32자 이상의 서로 다른 실제 값이어야 하고, `MY_HOST`는 운영 도메인 URL이어야 합니다.
 

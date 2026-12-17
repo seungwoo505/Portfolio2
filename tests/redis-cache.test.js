@@ -18,7 +18,11 @@ const redisCacheModulePaths = [
 ];
 
 const testSocket = 'fixture-redis.sock';
-test.beforeEach(() => { process.env.REDIS_SOCKET = testSocket; });
+test.beforeEach(() => {
+    process.env.REDIS_SOCKET = testSocket;
+    delete process.env.PORTFOLIO_WORKERS;
+    delete process.env.PORTFOLIO_VALKEY_PORT;
+});
 
 const createRedisCacheFixture = ({ connectError = null, infoError = null } = {}) => {
     clearRootModules([
@@ -55,7 +59,7 @@ const createRedisCacheFixture = ({ connectError = null, infoError = null } = {})
         setEx: async () => 'OK',
         del: async () => 1,
         keys: async () => ['cache:a'],
-        flushAll: async () => 'OK',
+        incr: async () => 1,
         info: async () => {
             if (infoError) {
                 throw infoError;
@@ -119,6 +123,27 @@ test('RedisCache uses redis v5 socket reconnectStrategy', async () => {
 
     assert.equal(typeof fixture.calls.config.socket.reconnectStrategy, 'function');
     assert.equal(fixture.calls.config.retry_strategy, undefined);
+});
+
+test('2개 워커의 기본 Valkey 주소는 로컬 6379이며 기존 소켓 설정이 우선한다', async () => {
+    process.env.PORTFOLIO_WORKERS = '2';
+    const unix = createRedisCacheFixture();
+    await unix.redisCache.ensureConnected();
+    assert.equal(unix.calls.config.socket.path, testSocket);
+    delete process.env.REDIS_SOCKET;
+    const tcp = createRedisCacheFixture();
+    assert.equal(await tcp.redisCache.ensureConnected(), true);
+    assert.equal(tcp.calls.config.socket.host, '127.0.0.1');
+    assert.equal(tcp.calls.config.socket.port, 6379);
+    assert.equal(tcp.calls.config.disableOfflineQueue, true);
+});
+
+test('잘못된 Valkey 포트는 기본 포트나 외부 주소로 연결하지 않는다', async () => {
+    delete process.env.REDIS_SOCKET;
+    process.env.PORTFOLIO_VALKEY_PORT = '65536';
+    const fixture = createRedisCacheFixture();
+    assert.equal(await fixture.redisCache.ensureConnected(), false);
+    assert.equal(fixture.calls.createClient, 0);
 });
 
 test('RedisCache returns fallback when lazy connection fails', async () => {

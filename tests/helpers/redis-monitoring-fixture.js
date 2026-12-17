@@ -86,7 +86,12 @@ const createRedisMonitoringFixture = ({
                         return 1;
                     },
                     keys: async () => [...values.keys()],
-                    flushAll: async () => { calls.flush += 1; values.clear(); return 'OK'; },
+                    incr: async (key) => {
+                        calls.flush += 1;
+                        const value = Number(values.get(key) || 0) + 1;
+                        values.set(key, String(value));
+                        return value;
+                    },
                     info: async () => 'used_memory:1',
                     dbSize: async () => values.size,
                     quit: async () => {

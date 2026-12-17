@@ -512,7 +512,7 @@ router.post('/blog/posts',
             }
 
             const newPost = await BlogPosts.create(body, { returnRecord: true });
-            CacheUtils.invalidateResources('blog');
+            await CacheUtils.invalidateResources('blog');
 
             res.status(201).json({
                 success: true,

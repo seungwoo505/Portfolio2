@@ -11,7 +11,7 @@ const db: Pool = mariaDB.createPool({
     database : process.env.DB_SCHEMA,
 
     charset: 'utf8mb4',
-    connectionLimit: 30,
+    connectionLimit: process.env.PORTFOLIO_WORKERS === '2' ? 15 : 30,
     queueLimit: 0,
     idleTimeout: 600000,
     multipleStatements: false,

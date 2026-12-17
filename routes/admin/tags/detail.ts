@@ -233,7 +233,7 @@ router.put('/tags/:id', authenticateToken, requirePermission('tags.update'), log
         }
 
         const updated = await Tags.update(tagId, body);
-        CacheUtils.invalidateResources('tags', 'projects', 'blog');
+        await CacheUtils.invalidateResources('tags', 'projects', 'blog');
         res.json({ success: true, message: '태그가 업데이트되었습니다.', data: updated });
     } catch (error) {
         if (error.code === 'ER_DUP_ENTRY') {
@@ -256,7 +256,7 @@ router.delete('/tags/:id', authenticateToken, requirePermission('tags.delete'), 
         }
 
         await Tags.delete(tagId);
-        CacheUtils.invalidateResources('tags', 'projects', 'blog');
+        await CacheUtils.invalidateResources('tags', 'projects', 'blog');
         res.json({ success: true, message: '태그가 삭제되었습니다.' });
     } catch (error) {
         res.status(500).json({ success: false, message: '태그 삭제에 실패했습니다.' });

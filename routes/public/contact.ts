@@ -258,7 +258,12 @@ router.post('/contact', async (req: Request, res: Response) => {
         }
 
         const duplicateKey = getContactDuplicateKey({ email, message, req });
-        if (!CacheUtils.claim(duplicateKey, CONTACT_DUPLICATE_TTL_SECONDS)) {
+        const token = await CacheUtils.claim(duplicateKey, CONTACT_DUPLICATE_TTL_SECONDS);
+        if (!isRequestActive()) {
+            if (token) await CacheUtils.release(duplicateKey, token);
+            return;
+        }
+        if (!token) {
             res.setHeader('Cache-Control', 'no-store');
             return sendConflict(res, '같은 문의가 이미 접수되었습니다.');
         }
@@ -280,7 +285,7 @@ router.post('/contact', async (req: Request, res: Response) => {
                 beginCommit: () => beginRequestWrite(req, res)
             });
         } catch (error) {
-            CacheUtils.release(duplicateKey);
+            await CacheUtils.release(duplicateKey, token);
             if (!isRequestActive()) return;
             if (error.code === 'CONTACT_DUPLICATE') {
                 res.setHeader('Cache-Control', 'no-store');
@@ -293,7 +298,10 @@ router.post('/contact', async (req: Request, res: Response) => {
             throw error;
         }
 
-        void notifyContact(req.app.locals.contactTransport, { id, name, email, subject, message });
+        const pending = req.app.locals.pendingContactNotifications;
+        const notification = notifyContact(req.app.locals.contactTransport, { id, name, email, subject, message });
+        pending?.add(notification);
+        void notification.finally(() => pending?.delete(notification));
         if (!isRequestActive()) return;
         res.setHeader('Cache-Control', 'no-store');
         return sendCreated(res, { id }, {

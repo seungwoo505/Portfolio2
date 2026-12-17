@@ -1,3 +1,5 @@
+import { CACHE_REVISION, PREFIX } from './shared';
+
 const logger = require('../../log');
 
 type RedisCommandClient = {
@@ -6,8 +8,8 @@ type RedisCommandClient = {
     get: (key: string) => Promise<string | null>;
     setEx: (key: string, ttl: number, value: string) => Promise<unknown>;
     del: (key: string | string[]) => Promise<unknown>;
-    keys: (pattern: string) => Promise<string[]>;
-    flushAll: () => Promise<unknown>;
+    scanIterator: (options: { MATCH: string }) => AsyncIterable<string[]>;
+    incr: (key: string) => Promise<number>;
 };
 
 type RedisCommandContext = {
@@ -76,9 +78,8 @@ const del = async function (this: RedisCommandContext, key: string): Promise<boo
 
 const delPattern = async function (this: RedisCommandContext, pattern: string): Promise<boolean> {
     return await this.runWithClient(async () => {
-        const keys = await this.client.keys(pattern);
-        if (keys.length > 0) {
-            await this.client.del(keys);
+        for await (const keys of this.client.scanIterator({ MATCH: PREFIX + 'cache:entry:' + pattern })) {
+            if (keys.length) await this.client.del(keys);
         }
         return true;
     }, false, 'Redis DEL PATTERN 오류', { pattern });
@@ -86,9 +87,9 @@ const delPattern = async function (this: RedisCommandContext, pattern: string): 
 
 const flush = async function (this: RedisCommandContext): Promise<boolean> {
     return await this.runWithClient(async () => {
-        await this.client.flushAll();
+        await this.client.incr(CACHE_REVISION);
         return true;
-    }, false, 'Redis FLUSH 오류');
+    }, false, '포트폴리오 응답 캐시 초기화 오류');
 };
 
 module.exports = {

@@ -1,3 +1,6 @@
+import { isShared } from '../redis-cache/shared';
+import { invalidateResponses } from './shared-responses';
+
 type CacheInvalidationContext = {
     delPattern: (pattern: string) => number;
 };
@@ -19,9 +22,9 @@ module.exports = {
     /**
      * @description 리소스 이름 기준으로 관련 캐시를 무효화한다.
      * @param {...string|string[]} resources 캐시를 비울 리소스 이름
-     * @returns {number} 삭제된 캐시 키 개수
+     * @returns 삭제된 로컬 캐시 키 개수
      */
-    invalidateResources(this: CacheInvalidationContext, ...resources: ResourceInput[]): number {
+    invalidateResources(this: CacheInvalidationContext, ...resources: ResourceInput[]): number | Promise<number> {
         const normalizedResources = resources
             .flat()
             .filter((resource): resource is string => Boolean(resource));
@@ -34,6 +37,9 @@ module.exports = {
             deletedCount += this.delPattern(pattern);
         });
 
+        if (isShared() && normalizedResources.some(name => name === 'blog' || name === 'social_links')) {
+            return invalidateResponses(normalizedResources).then(() => deletedCount);
+        }
         return deletedCount;
     }
 };

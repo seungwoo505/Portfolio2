@@ -29,6 +29,7 @@ const reportLoggerError = (error: unknown): void => {
 };
 
 const logDir = path.join(__dirname, '..', 'logs');
+const slot = process.env.PORTFOLIO_WORKER_SLOT;
 Promise.resolve()
     .then(() => fs.promises.mkdir(logDir, { recursive: true }))
     .catch(reportLoggerError);
@@ -44,7 +45,7 @@ let transport = null;
 try {
     transport = new DailyRotateFile({
         dirname: logDir,
-        filename: '%DATE%.log',
+        filename: slot === '1' || slot === '2' ? `%DATE%.worker-${slot}.log` : '%DATE%.log',
         datePattern: 'YYYY-MM-DD',
         zippedArchive: false,
         maxSize: process.env.LOG_MAX_SIZE || '20m',

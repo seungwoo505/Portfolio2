@@ -1,4 +1,6 @@
-import type { Request, Response } from 'express';
+import type { Request, Response, RequestHandler } from 'express';
+import { isShared } from '../utils/redis-cache/shared';
+import { createValkeyRateStore } from './valkey-rate-store';
 
 const rateLimit = require("express-rate-limit");
 const logger = require("../log");
@@ -79,7 +81,7 @@ const createRateLimitHandler = ({
     });
 };
 
-const createServerRateLimiter = ({
+const createServerRateLimiter = (name: string, {
     error,
     includeMethod = true,
     includeUserAgent = false,
@@ -89,28 +91,40 @@ const createServerRateLimiter = ({
     skip,
     skipSuccessfulRequests = false,
     windowMs
-}: ServerRateLimiterOptions) => rateLimit({
-    windowMs,
-    max,
-    message: {
-        success: false,
-        error
-    },
-    standardHeaders: true,
-    legacyHeaders: false,
-    requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.locals.needsOtp === true,
-    skip,
-    skipSuccessfulRequests,
-    handler: createRateLimitHandler({
-        error,
-        includeMethod,
-        includeUserAgent,
-        logMessage,
-        retryAfterSeconds
-    })
-});
+}: ServerRateLimiterOptions): RequestHandler => {
+    const options = {
+        windowMs,
+        max,
+        message: {
+            success: false,
+            error
+        },
+        standardHeaders: true,
+        legacyHeaders: false,
+        requestWasSuccessful: (_req, res) => res.statusCode < 400 || res.locals.needsOtp === true,
+        skip,
+        skipSuccessfulRequests,
+        handler: createRateLimitHandler({
+            error,
+            includeMethod,
+            includeUserAgent,
+            logMessage,
+            retryAfterSeconds
+        })
+    };
+    if (!isShared()) return rateLimit(options);
 
-const generalLimiter = createServerRateLimiter({
+    const shared = rateLimit({ ...options, store: createValkeyRateStore(name, windowMs) });
+    if (name !== 'general' && name !== 'public') return shared;
+
+    const local = rateLimit(options);
+    return (req, res, next) => shared(req, res, (error) => {
+        if (error?.status === 503) return local(req, res, next);
+        next(error);
+    });
+};
+
+const generalLimiter = createServerRateLimiter('general', {
     windowMs: 1 * 60 * 1000,
     max: 300,
     error: "너무 많은 요청입니다. 잠시 후 다시 시도해주세요.",
@@ -119,7 +133,7 @@ const generalLimiter = createServerRateLimiter({
     skipSuccessfulRequests: true
 });
 
-const publicReadLimiter = createServerRateLimiter({
+const publicReadLimiter = createServerRateLimiter('public', {
     windowMs: 1 * 60 * 1000,
     max: PUBLIC_RATE_LIMIT_MAX,
     error: "공개 API 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.",
@@ -127,7 +141,7 @@ const publicReadLimiter = createServerRateLimiter({
     retryAfterSeconds: 60
 });
 
-const adminLimiter = createServerRateLimiter({
+const adminLimiter = createServerRateLimiter('admin', {
     windowMs: 1 * 60 * 1000,
     max: 100,
     error: "관리자 API 요청이 너무 많습니다. 1분 후 다시 시도해주세요.",
@@ -136,7 +150,7 @@ const adminLimiter = createServerRateLimiter({
     retryAfterSeconds: 60
 });
 
-const aiLimiter = createServerRateLimiter({
+const aiLimiter = createServerRateLimiter('ai', {
     windowMs: 1 * 60 * 1000,
     max: AI_RATE_LIMIT_MAX,
     error: "AI API 요청이 너무 많습니다. 1분 후 다시 시도해주세요.",
@@ -145,7 +159,7 @@ const aiLimiter = createServerRateLimiter({
     retryAfterSeconds: 60
 });
 
-const monitoringLimiter = createServerRateLimiter({
+const monitoringLimiter = createServerRateLimiter('monitoring', {
     windowMs: 1 * 60 * 1000,
     max: MONITORING_RATE_LIMIT_MAX,
     error: "모니터링 API 요청이 너무 많습니다. 1분 후 다시 시도해주세요.",
@@ -154,7 +168,7 @@ const monitoringLimiter = createServerRateLimiter({
     retryAfterSeconds: 60
 });
 
-const loginLimiter = createServerRateLimiter({
+const loginLimiter = createServerRateLimiter('login', {
     windowMs: 15 * 60 * 1000,
     max: 5,
     error: "로그인 시도가 너무 많습니다. 15분 후 다시 시도해주세요.",
@@ -165,7 +179,7 @@ const loginLimiter = createServerRateLimiter({
     skipSuccessfulRequests: true
 });
 
-const commentLimiter = createServerRateLimiter({
+const commentLimiter = createServerRateLimiter('comment', {
     windowMs: 15 * 60 * 1000,
     max: 5,
     error: "댓글 작성 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
@@ -173,7 +187,7 @@ const commentLimiter = createServerRateLimiter({
     retryAfterSeconds: 15 * 60
 });
 
-const contactLimiter = createServerRateLimiter({
+const contactLimiter = createServerRateLimiter('contact', {
     windowMs: 15 * 60 * 1000,
     max: CONTACT_RATE_LIMIT_MAX,
     skip: (req) => req.method !== 'POST',

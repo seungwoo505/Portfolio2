@@ -56,7 +56,7 @@ module.exports = {
      * @returns {void}
      */
     invalidateCache() {
-        CacheUtils.invalidateResources('blog', 'tags');
+        return CacheUtils.invalidateResources('blog', 'tags');
     }
 };
 export {};

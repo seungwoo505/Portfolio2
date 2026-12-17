@@ -711,9 +711,7 @@ router.post('/posts/:slug/view', async (req: Request, res: Response) => {
             req,
             loadTarget: () => BlogPosts.getPublishedViewTarget(slug),
             increment: (id: number) => BlogPosts.incrementView(id),
-            invalidate: () => {
-                CacheUtils.invalidateResources('blog');
-            }
+            invalidate: () => CacheUtils.invalidateResources('blog')
         });
         if (!result) return notFound(res, '블로그 글을 찾을 수 없습니다.');
 
