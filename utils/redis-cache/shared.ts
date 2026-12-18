@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 
 export const PREFIX = 'portfolio:v1:';
 export const CACHE_REVISION = PREFIX + 'cache:revision';
+export const CACHE_EDITING = PREFIX + 'cache:editing';
 export const isShared = () => process.env.PORTFOLIO_WORKERS === '2' || Boolean(process.env.PORTFOLIO_VALKEY_PORT);
 export const digest = (key: string) => createHash('sha256').update(key).digest('hex');
 

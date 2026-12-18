@@ -90,6 +90,7 @@ jobs:
           npm ci --include=dev --include=optional
           npm run lint
           npm test
+          npm run test:valkey --if-present
           npm run isolated:build
       - name: 격리 환경 브라우저 검사
         working-directory: frontend

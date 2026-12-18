@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import { beginPublicContentWrite } from '../public-content-write';
 
 const {
     AdminActivityLogs,
@@ -86,7 +87,7 @@ const logActivity = (action: string): RequestHandler => {
             if (!jsonResponseSent && res.statusCode < 400) recordSuccess();
         });
 
-        next();
+        return beginPublicContentWrite(req, res, next);
     };
 };
 

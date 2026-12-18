@@ -3,6 +3,7 @@ const { loginLimiter, publicReadLimiter } = require('../../middleware/rate-limit
 const cache = require('../../utils/cache');
 const redis = require('../../utils/redis-cache');
 const { loadPublicRoute } = require('./public-route-loader');
+const { stubRootModule } = require('./module-loader');
 const app = express();
 let mails = 0;
 app.locals.contactTransport = { sendMail: async () => { mails++; return { rejected: [] }; } };
@@ -15,6 +16,27 @@ app.use('/routes', express.json(), loadPublicRoute({
     },
     ContactMessages: { createWithRateLimit: async () => 1 }
 }));
+
+// 실제 관리자 저장 경로에서 권한 검사와 DB만 격리한다.
+stubRootModule(['middleware', 'auth', 'common.ts'], {
+    AdminActivityLogs: { log: async () => {} }, logger: { ...console, redact: require('../../logger/redaction').redact }
+});
+stubRootModule(['middleware', 'auth.ts'], {
+    authenticateToken: (req, _res, next) => { req.admin = { id: 1 }; next(); },
+    requirePermission: () => (_req, _res, next) => next(),
+    logActivity: require('../../middleware/auth/activity').logActivity
+});
+let resume;
+let saves = 0;
+stubRootModule(['models', 'site-settings.ts'], {
+    async setMany() {
+        await new Promise(resolve => { resume = resolve; });
+        saves++;
+    }
+});
+app.use('/admin', express.json(), require('../../routes/admin/settings'));
+app.get('/saving', (_req, res) => res.json({ pending: !!resume, saves }));
+app.get('/resume', (_req, res) => { resume?.(); resume = null; res.json(true); });
 
 app.get('/', (_req, res) => res.json({ pid: process.pid, slot: process.env.PORTFOLIO_WORKER_SLOT }));
 app.get('/login', loginLimiter, (req, res) => res.sendStatus(req.query.ok ? 200 : 401));

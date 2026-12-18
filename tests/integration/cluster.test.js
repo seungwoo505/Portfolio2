@@ -76,7 +76,7 @@ async function fixture(t, cluster = false) {
             assert.equal(res.status, 200, path + ' ' + server.log());
             return res.json();
         };
-        return { ...server, request, json };
+        return { ...server, port: httpPort, request, json };
     };
     return { db, client, serve, redisPort, startDb };
 }
@@ -136,6 +136,66 @@ test('서로 다른 API 프로세스가 로그인 한도·선점·응답 캐시�
     await until(async () => (await a.request('/login')).status === 401, restarted.log);
     await until(async () => (await b.request('/claim')).status === 200, restarted.log);
     assert.equal(await a.json('/claim'), false);
+});
+
+test('두 관리자가 동시에 저장하는 동안에는 이전 공개 내용이 캐시에 다시 들어가지 않는다', async t => {
+    const { serve, client } = await fixture(t);
+    const [a, b] = await Promise.all([serve(), serve()]);
+    const save = server => fetch('http://127.0.0.1:' + server.port + '/admin/settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { site_title: { value: '수정한 제목' } } }),
+        signal: AbortSignal.timeout(12000)
+    });
+    const revision = 'portfolio:v1:cache:revision';
+    await client.set('portfolio:v1:limit:login:sample', '2');
+    await a.json('/data?source=before');
+    const first = save(a);
+    const second = save(b);
+    try {
+        for (const server of [a, b]) await until(async () => (await server.json('/saving')).pending);
+        assert.deepEqual(await b.json('/data?source=during'), { source: 'during' });
+        assert.notEqual(await client.get(revision), null);
+        await a.json('/resume');
+        assert.equal((await first).status, 200);
+        assert.deepEqual(await a.json('/data?source=overlap'), { source: 'overlap' });
+    } finally {
+        await Promise.all([a.json('/resume'), b.json('/resume')]);
+        await Promise.all([first, second]);
+    }
+    assert.equal((await second).status, 200);
+    await until(async () => !(await client.exists('portfolio:v1:cache:editing')));
+    assert.deepEqual(await b.json('/data?source=after'), { source: 'after' });
+    assert.deepEqual(await a.json('/data?source=other'), { source: 'after' });
+    assert.equal(await client.get('portfolio:v1:limit:login:sample'), '2');
+});
+
+test('캐시 변경을 알릴 수 없으면 저장을 시작하지 않는다', async t => {
+    const { serve, db } = await fixture(t);
+    const server = await serve();
+    await db.stop();
+    const response = await fetch('http://127.0.0.1:' + server.port + '/admin/settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { site_title: { value: '비공개 전환' } } }),
+        signal: AbortSignal.timeout(4000)
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await server.json('/saving'), { pending: false, saves: 0 });
+});
+
+test('지연된 변경 알림은 저장을 시작하지 않고 복구 후 저장 표시를 제거한다', async t => {
+    const { serve, client } = await fixture(t);
+    const server = await serve();
+    await server.json('/data?source=before');
+    await client.sendCommand(['CLIENT', 'PAUSE', '2000', 'ALL']);
+    const response = await fetch('http://127.0.0.1:' + server.port + '/admin/settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: { site_title: { value: '지연' } } }),
+        signal: AbortSignal.timeout(1800)
+    });
+    assert.equal(response.status, 503);
+    await client.ping();
+    await until(async () => !(await client.exists('portfolio:v1:cache:editing')));
+    assert.deepEqual(await server.json('/saving'), { pending: false, saves: 0 });
 });
 
 test('운영 명령으로 시작한 API가 종료 신호를 받아도 진행 중인 요청을 마친다', async t => {

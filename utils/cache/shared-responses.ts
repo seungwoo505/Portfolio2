@@ -1,4 +1,4 @@
-import { CACHE_REVISION, PREFIX, digest, sharedClient } from '../redis-cache/shared';
+import { CACHE_EDITING, CACHE_REVISION, PREFIX, digest, sharedClient } from '../redis-cache/shared';
 
 const logger = require('../../log');
 
@@ -14,7 +14,11 @@ export async function responseKey(key: string): Promise<string | null> {
     if (!group) return null;
     try {
         const client = await sharedClient();
-        const [revision, version] = await client.mGet([CACHE_REVISION, CACHE_REVISION + ':' + group]);
+        const [[revision, version], editing] = await client.multi()
+            .mGet([CACHE_REVISION, CACHE_REVISION + ':' + group])
+            .exists(CACHE_EDITING)
+            .execTyped();
+        if (editing) return null;
         // 변경 이전에 시작된 조회는 이전 버전에만 쓸 수 있고 기존 키는 TTL로 정리된다.
         return `${PREFIX}cache:entry:${revision ?? 0}:${group}:${version ?? 0}:${digest(key)}`;
     } catch {
