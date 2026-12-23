@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
 const logger = require("../log");
+const { isVisitRequest } = require('../logger/request-meta');
 const { parseIntegerEnv } = require("../utils/env-number");
 const { sendError } = require("../utils/api-response");
 
@@ -35,7 +36,7 @@ const requestTimeoutMiddleware = (req: Request, res: Response, next: NextFunctio
             logger.warn("요청 타임아웃", {
                 method: req.method,
                 url: req.originalUrl,
-                ip: req.ip,
+                ip: isVisitRequest(req) ? undefined : req.ip,
                 userAgent: req.headers["user-agent"],
                 timeout: requestTimeout
             });

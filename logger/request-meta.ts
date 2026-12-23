@@ -14,16 +14,20 @@ const adminFromRequest = (req: Request | null | undefined) => {
     };
 };
 
+const isVisitRequest = (req: Request | null | undefined) =>
+    /^\/public\/visits\/?(?:\?|$)/i.test(req?.originalUrl || req?.url || '');
+
 const requestMeta = (req: Request | null | undefined, extra: RequestMetaExtra = {}) => ({
     requestId: req?.requestId,
     method: req?.method,
     path: req?.originalUrl || req?.url,
-    ip: req?.ip || req?.connection?.remoteAddress,
+    ip: isVisitRequest(req) ? undefined : req?.ip || req?.connection?.remoteAddress,
     admin: adminFromRequest(req),
     ...extra
 });
 
 module.exports = {
+    isVisitRequest,
     adminFromRequest,
     requestMeta
 };

@@ -6,6 +6,7 @@ const http = require("http");
 const logger = require("./log");
 const { validateProductionEnv } = require("./utils/env-validation");
 const { loadContactTransport } = require("./utils/contact-mail");
+const { purgeExpiredIps } = require("./models/visitor-stats");
 const { app, port, REQUEST_TIMEOUT, AI_REQUEST_TIMEOUT } = require("./app");
 
 const productionEnvValidation = validateProductionEnv(process.env);
@@ -52,6 +53,17 @@ logger.info("환경 설정", {
 });
 
 server.listen(port, bindHost, () => {
+    if (!process.env.PORTFOLIO_WORKER_SLOT || process.env.PORTFOLIO_WORKER_SLOT === '1') {
+        const clean = async () => {
+            try {
+                await purgeExpiredIps();
+            } catch {
+                logger.error('만료된 방문 IP 삭제 실패');
+            }
+            if (server.listening) setTimeout(clean, 60_000).unref();
+        };
+        void clean();
+    }
     logger.info(`포트폴리오 서버가 포트 ${port}에서 실행 중입니다`);
     logger.info(`데이터베이스: ${process.env.DB_HOST}의 ${process.env.DB_SCHEMA}`);
     logger.info(`CORS 허용 도메인: ${[process.env.LOCALHOST, process.env.MY_HOST].join(", ")}`);

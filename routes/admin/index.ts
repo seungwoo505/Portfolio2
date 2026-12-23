@@ -9,6 +9,7 @@ router.use(require('./projects'));
 router.use(require('./contributions'));
 router.use(require('./profile'));
 router.use(require('./dashboard'));
+router.use(require('./analytics'));
 router.use(require('./ai'));
 router.use(require('./contacts'));
 router.use(require('./settings'));

@@ -15,6 +15,7 @@ const router: Router = express.Router();
 
 router.use(profileRoutes);
 router.use(contactRoutes);
+router.use(require('./visits'));
 router.use(skillsRoutes);
 router.use(projectsRoutes);
 router.use(contributionsRoutes);

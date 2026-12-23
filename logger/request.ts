@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 
-const { requestMeta } = require('./request-meta');
+const { requestMeta, isVisitRequest } = require('./request-meta');
 
 type RequestLoggerOptions = {
     isVerboseEnabled: boolean;
@@ -17,7 +17,7 @@ const attachRequestLoggers = (logger: any, {
         }
 
         logger.debug(message, requestMeta(req, {
-            body: req.method !== 'GET' ? logger.redact(req.body) : undefined,
+            body: req.method !== 'GET' && !isVisitRequest(req) ? logger.redact(req.body) : undefined,
             query: Object.keys(req.query || {}).length > 0 ? logger.redact(req.query) : undefined
         }));
     };

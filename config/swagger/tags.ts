@@ -1,5 +1,9 @@
 const swaggerTags = [
     {
+        name: "Visits",
+        description: "공개 페이지 방문 기록"
+    },
+    {
         name: "Blog",
         description: "블로그 포스트 관련 API"
     },
@@ -124,6 +128,7 @@ const swaggerTagGroups = [
             "Blog",
             "Projects",
             "Contributions",
+            "Visits",
             "Profile",
             "Social",
             "Skills",

@@ -4,6 +4,7 @@ import { createValkeyRateStore } from './valkey-rate-store';
 
 const rateLimit = require("express-rate-limit");
 const logger = require("../log");
+const { isVisitRequest } = require('../logger/request-meta');
 const { getRetryAfterSeconds } = require("../utils/rate-limit");
 const { parseIntegerEnv } = require("../utils/env-number");
 const { sendTooManyRequests } = require("../utils/api-response");
@@ -48,7 +49,7 @@ const buildRateLimitLogMeta = (req: Request, {
     includeUserAgent = false
 }: RateLimitLogOptions = {}) => {
     const meta: Record<string, unknown> = {
-        ip: req.ip,
+        ip: isVisitRequest(req) ? undefined : req.ip,
         url: req.originalUrl
     };
 

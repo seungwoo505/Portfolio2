@@ -155,7 +155,8 @@ test('공개 API가 실제 기능별 분류에 연결되고 빈 분류는 없다
         ['/public/posts', 'Blog'], ['/public/projects', 'Projects'], ['/public/profile', 'Profile'],
         ['/public/settings', 'Settings'], ['/public/social-links', 'Social'], ['/public/skills', 'Skills'],
         ['/public/tags', 'Tags'], ['/public/experiences', 'Experiences'], ['/public/contact', 'Contact'],
-        ['/public/interests', 'Interests'], ['/public/contributions', 'Contributions']
+        ['/public/interests', 'Interests'], ['/public/contributions', 'Contributions'],
+        ['/public/visits', 'Visits']
     ];
     const declared = new Set(spec.tags.map(tag => tag.name));
     const used = new Set();

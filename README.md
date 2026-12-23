@@ -44,6 +44,7 @@
 - 세분화된 권한 시스템
 - 관리자 활동 로그 및 감사 추적
 - 대시보드 및 통계
+- 방문 통계에서 순방문자와 페이지별 조회수를 일자·국가별로 조회
 
 ### **연락처 관리**
 
@@ -432,6 +433,23 @@ PUT /admin/settings         # 설정 업데이트
 
 기존 `site_settings`의 비공개 JSON 항목 `contribution_showcase`에 저장합니다. 관리 목록의 `showcase`가 `null`인 최초 상태에서만 최근 3개를 사용합니다. 저장 후에는 선택된 항목 중 남아 있는 기여만 공개합니다. 공개 응답의 `data`는 대표 PR 배열이며 `showcase`에는 링크와 표시명만 포함됩니다. 전체 목록은 관리 API에서 조회합니다.
 
+### 방문 통계
+
+관리자 메뉴의 **방문 통계**(`/admin/analytics`)에서 오늘·어제·최근 7일·최근 30일·전체·직접 지정 기간과 국가를 함께 선택합니다. 날짜 경계는 한국 시간 자정이고 직접 지정한 종료일도 포함합니다. 오늘과 누적 카드는 국가만 반영합니다. 국가별 표에는 선택 기간의 모든 국가가 나옵니다.
+
+| 경로 | 권한 | 처리 내용 |
+| --- | --- | --- |
+| `POST /public/visits` | 허용된 사이트 출처 | 공개 페이지 한 번의 조회를 기록합니다. 같은 이벤트를 다시 보내도 한 번만 셉니다. |
+| `GET /admin/analytics` | `dashboard.read` | 방문자 수와 조회수를 기간·날짜·페이지·국가·유입 경로·기기별로 집계합니다. IP와 방문자 ID는 응답에서 제외합니다. |
+| `GET /admin/analytics/ips` | `super_admin` | **접속 IP**를 열었을 때 보관 중인 IP별 방문자 수·조회수·최근 방문 시각을 20건씩 표시합니다. |
+
+- **순방문자**는 브라우저에 365일 동안 저장하는 `noonday_visitor` 쿠키의 무작위 ID를 해시해 구분합니다. 같은 브라우저가 여러 날 방문해도 선택 기간 내 한 명으로 계산합니다. 쿠키를 지우거나 기기·브라우저가 바뀌면 다른 방문자로 집계될 수 있습니다.
+- **조회수**는 공개 페이지를 열거나 다른 경로로 이동할 때 기록합니다. 검색 조건·해시 변경, 로그인한 관리자, 알려진 봇은 제외합니다. 상세 페이지는 공개된 글과 프로젝트만 기록합니다. 기존 글과 프로젝트의 `view_count`는 계속 별도로 관리합니다.
+- **국가**는 서버가 확인한 IPv4·IPv6 주소와 [geoip-country](https://www.npmjs.com/package/geoip-country)에 포함된 로컬 데이터로 추정합니다. 외부 조회 요청을 보내지 않으며 확인할 수 없으면 `ZZ`로 기록합니다. 프록시 구성에 맞게 `TRUST_PROXY`를 설정하고 국가 데이터 업데이트 시 패키지 버전과 잠금 파일을 함께 갱신합니다.
+- **IP 보관**은 각 조회 시각부터 30일입니다. 만료된 IP는 조회에서 즉시 제외합니다. API 기동 시점과 이후 1분마다 단일 서버 또는 클러스터 1번 워커가 만료된 원문과 만료 시각을 지웁니다. 중단 중 만료된 건은 재기동 시 처리합니다. 페이지·국가·일자와 방문자 집계용 해시는 유지합니다.
+
+This product includes GeoLite2 Data created by MaxMind, available from [MaxMind](https://www.maxmind.com/).
+
 ## 데이터베이스 스키마
 
 ### **마이그레이션**
@@ -452,6 +470,10 @@ SOURCE_DB_SCHEMA=portfolio_old TARGET_DB_SCHEMA=portfolio_new npm run migrate:co
 
 콘텐츠 이전 대상은 프로필, 소셜 링크, 스킬, 프로젝트, 블로그, 태그, 경력, 관심사, 공개 설정입니다. 관리자 활동 로그, 문의 메시지, 조회 통계는 초기화합니다.
 
+방문 통계는 API를 올리기 전에 MariaDB에 [011_visitor_stats.sql](migrations/011_visitor_stats.sql)을 적용합니다. 마이그레이션 이력을 관리하는 DB에서는 `npm run migrate`에 포함됩니다. 기존 스키마만 가져와 적용 이력이 없는 DB는 백업과 스키마 확인 후 011 SQL을 별도로 적용합니다. 기존 `visitor_stats` 테이블이 있으면 열과 인덱스를 추가합니다. 이전 행은 보존하며 이벤트 ID가 있는 신규 조회부터 집계합니다.
+
+전용 로컬 MariaDB가 있다면 `VISITOR_TEST_PORT=포트번호 npm run test:analytics`로 실제 SQL과 라우트를 검사할 수 있습니다. 테스트는 127.0.0.1의 지정 포트에 root로 접속해 임의 이름의 테스트 DB를 만들고 종료 시 해당 DB만 삭제합니다. 비밀번호가 필요하면 `VISITOR_TEST_PASSWORD`를 설정합니다.
+
 ### **주요 테이블**
 
 | 테이블명           | 설명          | 주요 컬럼                                |
@@ -468,6 +490,7 @@ SOURCE_DB_SCHEMA=portfolio_old TARGET_DB_SCHEMA=portfolio_new npm run migrate:co
 | `admin_sessions`   | 관리자 세션   | session_id, refresh_token_hash, revoked_at |
 | `contact_messages` | 연락처 메시지 | name, email, message, is_read            |
 | `site_settings`    | 사이트 설정   | key, value, type, is_public              |
+| `visitor_stats`   | 공개 페이지별 방문 기록 | page_url, visitor_id, event_id, country, created_at, ip_address, ip_expires_at |
 
 ### **관계도**
 

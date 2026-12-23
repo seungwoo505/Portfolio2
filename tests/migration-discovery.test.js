@@ -11,7 +11,7 @@ const migrationNames = [
     '001_schema.sql', '002_seed_admin.ts', '003_admin_sessions.sql',
     '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
     '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql',
-    '010_text_storage.ts'
+    '010_text_storage.ts', '011_visitor_stats.sql'
 ];
 
 const createFixture = (t, { applied = [], failSql, columns = [], duplicate = false } = {}) => {
@@ -66,7 +66,7 @@ test('실제 마이그레이션 진입점은 SQL과 TS 변경을 순서대로 �
         }
     }
     assert.ok(fixture.statements.some(({ sql }) => sql === 'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'));
-    for (const table of ['admin_totp', 'blog_comments']) {
+    for (const table of ['admin_totp', 'blog_comments', 'visitor_stats']) {
         assert.equal(fixture.statements.filter(({ sql }) => sql.startsWith('CREATE TABLE IF NOT EXISTS ' + table)).length, 1);
     }
     const mutations = fixture.statements.filter(({ sql }) => /^(INSERT|ALTER|CREATE TABLE IF NOT EXISTS (?!schema_migrations))/.test(sql)).length;
@@ -82,7 +82,7 @@ const textColumn = (table_name, column_name, column_type, extras = {}) => ({
 });
 
 test('기존 문의 저장 한도를 늘리면서 본문, 로그, 검색 필드의 4바이트 문자를 지원하고 더 긴 열은 유지한다', async (t) => {
-    const fixture = createFixture(t, { applied: migrationNames.slice(0, -1), columns: [
+    const fixture = createFixture(t, { applied: migrationNames.filter(name => name !== '010_text_storage.ts'), columns: [
         textColumn('contact_messages', 'name', 'varchar(100)', { is_nullable: 'NO' }),
         textColumn('contact_messages', 'email', 'varchar(150)', { is_nullable: 'NO' }),
         textColumn('contact_messages', 'subject', 'varchar(200)'),
@@ -108,7 +108,7 @@ test('기존 문의 저장 한도를 늘리면서 본문, 로그, 검색 필드�
 });
 
 test('기존 프로필의 이름과 직책도 신규 설치와 같이 부분 입력과 null 초기화를 허용한다', async (t) => {
-    const fixture = createFixture(t, { applied: migrationNames.slice(0, -1), columns: [
+    const fixture = createFixture(t, { applied: migrationNames.filter(name => name !== '010_text_storage.ts'), columns: [
         textColumn('personal_info', 'name', 'varchar(100)', { is_nullable: 'NO' }),
         textColumn('personal_info', 'title', 'varchar(200)', { is_nullable: 'NO', character_set_name: 'utf8mb4' })
     ] });
@@ -119,7 +119,7 @@ test('기존 프로필의 이름과 직책도 신규 설치와 같이 부분 입
 });
 
 test('정렬 규칙 변경 시 같은 이름이 되는 태그가 있으면 첫 ALTER 전에 중단하고 변경 이력을 남기지 않는다', async (t) => {
-    const fixture = createFixture(t, { applied: migrationNames.slice(0, -1), duplicate: true, columns: [
+    const fixture = createFixture(t, { applied: migrationNames.filter(name => name !== '010_text_storage.ts'), duplicate: true, columns: [
         textColumn('contact_messages', 'message', 'text'),
         textColumn('tags', 'name', 'varchar(100)')
     ] });
@@ -134,7 +134,7 @@ test('이전 JS 적용 기록은 같은 이름의 TS 마이그레이션 재실�
     await runMigration();
     assert.deepEqual(fixture.recorded, migrationNames.slice(5));
     assert.deepEqual([...fixture.names], [...applied, ...fixture.recorded], '기존 이력을 변경하지 않는다');
-    assert.deepEqual(fixture.statements.filter(({ sql }) => sql.startsWith('ALTER')).map(({ sql }) => sql), [
+    assert.deepEqual(fixture.statements.filter(({ sql }) => sql.startsWith('ALTER') && !sql.startsWith('ALTER TABLE visitor_stats ')).map(({ sql }) => sql), [
         'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'
     ]);
     assert.equal(fixture.closed, 1);

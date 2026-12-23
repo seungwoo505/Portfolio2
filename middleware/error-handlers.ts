@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
 const logger = require("../log");
+const { isVisitRequest } = require('../logger/request-meta');
 const { buildErrorResponse } = require("../utils/error-response");
 const { sendJson, sendNotFound } = require("../utils/api-response");
 
@@ -21,15 +22,16 @@ const errorHandler = (error: ErrorLike, req: Request, res: Response, _next: Next
     const errorResponse = buildErrorResponse(error, {
         nodeEnv: process.env.NODE_ENV
     });
+    const visit = isVisitRequest(req);
     const errorInfo = {
-        message: error.message,
-        stack: error.stack,
+        message: visit ? '방문 기록 요청 오류' : error.message,
+        stack: visit ? undefined : error.stack,
         method: req.method,
-        url: req.originalUrl,
+        url: visit ? '/public/visits' : req.originalUrl,
         requestId: req.requestId,
-        ip: req.ip,
-        userAgent: req.headers["user-agent"],
-        body: req.method !== "GET" ? logger.redact(req.body) : undefined,
+        ip: visit ? undefined : req.ip,
+        userAgent: visit ? undefined : req.headers["user-agent"],
+        body: req.method !== "GET" && !visit ? logger.redact(req.body) : undefined,
         statusCode: errorResponse.statusCode
     };
 
