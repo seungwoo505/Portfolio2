@@ -16,10 +16,16 @@ const noStore: RequestHandler = (_req, res, next) => {
  * @swagger
  * components:
  *   parameters:
+ *     VisitDataset:
+ *       name: dataset
+ *       in: query
+ *       description: 배포 이후 공개 페이지 통계(live) 또는 배포 전 상세 조회 요청(legacy)
+ *       schema: { type: string, enum: [live, legacy], default: live }
  *     VisitPeriod:
  *       name: period
  *       in: query
- *       schema: { type: string, enum: [today, yesterday, 7d, 30d, all, custom], default: 7d }
+ *       description: 배포 이후 기본 7d, 이전 로그 기본 all. 이전 로그에는 all과 보관 구간 내 custom만 허용한다.
+ *       schema: { type: string, enum: [today, yesterday, 7d, 30d, all, custom] }
  *     VisitFrom:
  *       name: from
  *       in: query
@@ -42,28 +48,39 @@ const noStore: RequestHandler = (_req, res, next) => {
  *       properties:
  *         views: { type: integer }
  *         visitors: { type: integer }
+ *     HistoricalCounts:
+ *       type: object
+ *       required: [requests, uniqueIps]
+ *       properties:
+ *         requests: { type: integer, description: 성공한 상세 조회 요청 수 }
+ *         uniqueIps: { type: integer, description: 중복을 제외한 IP 수 }
+ *     SelectedCounts:
+ *       oneOf:
+ *         - $ref: '#/components/schemas/VisitCounts'
+ *         - $ref: '#/components/schemas/HistoricalCounts'
  *     VisitGroups:
  *       type: array
  *       items:
  *         allOf:
- *           - $ref: '#/components/schemas/VisitCounts'
+ *           - $ref: '#/components/schemas/SelectedCounts'
  *           - type: object
  *             required: [key]
  *             properties:
  *               key: { type: string }
  * /admin/analytics:
  *   get:
- *     summary: 방문자 및 조회수 통계 (dashboard.read)
+ *     summary: 공개 페이지 통계 또는 이전 로그의 조회 요청 통계 (dashboard.read)
  *     tags: ['Admin - Dashboard']
  *     security: [{ bearerAuth: [] }]
  *     parameters:
+ *       - $ref: '#/components/parameters/VisitDataset'
  *       - $ref: '#/components/parameters/VisitPeriod'
  *       - $ref: '#/components/parameters/VisitFrom'
  *       - $ref: '#/components/parameters/VisitTo'
  *       - $ref: '#/components/parameters/VisitCountry'
  *     responses:
  *       '200':
- *         description: 한국 시간 기준 집계. 국가 비교 목록은 선택 기간의 모든 국가를 포함한다.
+ *         description: 한국 시간 기준. 국가 목록은 선택 기간의 모든 국가를 포함한다. 이전 로그에는 오늘·누적·기기·유입 경로가 없다.
  *         content:
  *           application/json:
  *             schema:
@@ -73,13 +90,20 @@ const noStore: RequestHandler = (_req, res, next) => {
  *                 data:
  *                   type: object
  *                   properties:
+ *                     dataset: { type: string, enum: [live, legacy] }
+ *                     window:
+ *                       type: object
+ *                       description: 보관된 로그의 시작 시각 이상, 배포 시각 미만
+ *                       properties:
+ *                         start: { type: string, format: date-time }
+ *                         end: { type: string, format: date-time }
  *                     today: { type: string, format: date }
  *                     from: { type: string, format: date, nullable: true }
  *                     to: { type: string, format: date }
  *                     country: { type: string }
  *                     todayStats: { $ref: '#/components/schemas/VisitCounts' }
  *                     total: { $ref: '#/components/schemas/VisitCounts' }
- *                     selected: { $ref: '#/components/schemas/VisitCounts' }
+ *                     selected: { $ref: '#/components/schemas/SelectedCounts' }
  *                     daily: { $ref: '#/components/schemas/VisitGroups' }
  *                     countries: { $ref: '#/components/schemas/VisitGroups' }
  *                     pages: { $ref: '#/components/schemas/VisitGroups' }
@@ -95,6 +119,7 @@ const noStore: RequestHandler = (_req, res, next) => {
  *     tags: ['Admin - Dashboard']
  *     security: [{ bearerAuth: [] }]
  *     parameters:
+ *       - $ref: '#/components/parameters/VisitDataset'
  *       - $ref: '#/components/parameters/VisitPeriod'
  *       - $ref: '#/components/parameters/VisitFrom'
  *       - $ref: '#/components/parameters/VisitTo'
@@ -112,13 +137,19 @@ const noStore: RequestHandler = (_req, res, next) => {
  *                 data:
  *                   type: object
  *                   properties:
+ *                     dataset: { type: string, enum: [live, legacy] }
  *                     page: { type: integer }
  *                     hasNext: { type: boolean }
  *                     rows:
  *                       type: array
  *                       items:
  *                         allOf:
- *                           - $ref: '#/components/schemas/VisitCounts'
+ *                           - oneOf:
+ *                               - $ref: '#/components/schemas/VisitCounts'
+ *                               - type: object
+ *                                 required: [requests]
+ *                                 properties:
+ *                                   requests: { type: integer }
  *                           - type: object
  *                             properties:
  *                               ip: { type: string }
@@ -131,7 +162,7 @@ const noStore: RequestHandler = (_req, res, next) => {
  */
 router.get('/analytics', noStore, authenticateToken, requirePermission('dashboard.read'), async (req, res) => {
     const filter = analyticsFilter(req.query);
-    if (!filter) return sendBadRequest(res, '조회 기간과 국가를 확인해 주세요.');
+    if (!filter) return sendBadRequest(res, '통계 구분과 조회 기간, 국가를 확인해 주세요.');
     try {
         sendSuccess(res, await getAnalytics(filter));
     } catch {
@@ -144,7 +175,7 @@ router.get('/analytics/ips', noStore, authenticateToken, requireRole('super_admi
     const filter = analyticsFilter(req.query);
     const page = req.query.page ?? '1';
     if (!filter || typeof page !== 'string' || !/^[1-9]\d{0,6}$/.test(page)) {
-        return sendBadRequest(res, '조회 기간, 국가, 페이지를 확인해 주세요.');
+        return sendBadRequest(res, '통계 구분과 조회 기간, 국가, 페이지를 확인해 주세요.');
     }
     try {
         sendSuccess(res, await getVisitorIps(filter, Number(page)));

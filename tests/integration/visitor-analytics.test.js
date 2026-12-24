@@ -24,7 +24,8 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         await admin.query('DROP DATABASE ' + schema);
         await admin.end();
     });
-    const ddl = fs.readFileSync(require.resolve('../../migrations/011_visitor_stats.sql'), 'utf8');
+    const ddl = ['011_visitor_stats.sql', '012_visitor_log_history.sql']
+        .map(name => fs.readFileSync(require.resolve('../../migrations/' + name), 'utf8')).join('\n');
     const migrate = async () => {
         for (const statement of ddl.split(';').filter(s => s.trim())) await pool.execute(statement);
     };
@@ -152,5 +153,90 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         `);
         assert.deepEqual(Object.values(rows[0]).map(Number), [2105, 0, 0]);
         assert.equal((await read('/ips?period=all', 'super_admin')).rows.length, 1);
+    });
+    await t.test('로그 복원은 한 번만 반영하고 배포 이후 집계·IP와 분리한다', async () => {
+        const { parseLog, parseArchive, archive, restore } = require('../../scripts/import-visitor-logs');
+        const log = (time, page, address) =>
+            `2026-12-22 ${time} INFO request.ok req=${randomUUID()} method=POST path=/public/${page}/view status=200 duration=5ms ip=${address}`;
+        const rows = parseLog([
+            log('14:59:59', 'posts/example', ip), log('15:00:00', 'projects/sample', ip),
+            log('15:00:01', 'posts/example', '2001:4860:4860::8888')
+        ].join('\n'));
+        const connection = await pool.getConnection();
+        try {
+            await connection.query('SET timestamp = 1798020000');
+            assert.equal(await restore(connection, rows), 3);
+            assert.equal(await restore(connection, rows), 0);
+            assert.equal(await restore(connection, parseArchive(archive(rows))), 0);
+            await assert.rejects(restore(connection, rows.slice(1)));
+            await assert.rejects(restore(connection, rows.map(row => ({ ...row, path: '/blog/other' }))));
+        } finally {
+            await connection.query('SET timestamp = DEFAULT');
+            connection.release();
+        }
+        const [stored] = await pool.query(`
+            SELECT COUNT(*) AS n, COUNT(event_id) AS events, COUNT(visitor_id) AS visitors,
+                COUNT(ip_address) AS ips, COUNT(source) AS sources, COUNT(device) AS devices,
+                COUNT(IF(TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', ip_expires_at) - UNIX_TIMESTAMP(created_at) = 2592000, 1, NULL)) AS timed
+            FROM visitor_stats WHERE legacy_request_id IS NOT NULL
+        `);
+        assert.deepEqual(Object.values(stored[0]).map(Number), [3, 0, 0, 3, 0, 0, 3]);
+        assert.equal((await get('?dataset=both')).status, 400);
+        assert.equal((await get('/ips?dataset=legacy')).status, 403);
+        assert.equal((await get('/ips?dataset=legacy', '')).status, 401);
+        const history = await read('?dataset=legacy');
+        assert.equal(history.dataset, 'legacy');
+        assert.deepEqual(history.selected, { requests: 3, uniqueIps: 2 });
+        assert.deepEqual(history.daily, [
+            { key: '2026-12-22', requests: 1, uniqueIps: 1 }, { key: '2026-12-23', requests: 2, uniqueIps: 2 }
+        ]);
+        assert.deepEqual(history.pages[0], { key: '/blog/example', requests: 2, uniqueIps: 2 });
+        assert.deepEqual(history.countries[0], { key: 'KR', requests: 2, uniqueIps: 1 });
+        assert.ok(!JSON.stringify(history).includes(ip) && !('total' in history) && !('devices' in history));
+        const range = '?dataset=legacy&period=custom&country=KR&from=2026-12-23&to=2026-12-23';
+        assert.deepEqual((await read(range)).selected, { uniqueIps: 1, requests: 1 });
+        assert.deepEqual((await read('?period=all')).total, { visitors: 2, views: 4 });
+        assert.equal((await read('/ips?period=all', 'super_admin')).rows.length, 1);
+        await pool.query('UPDATE visitor_stats SET ip_expires_at = UTC_TIMESTAMP() + INTERVAL 1 DAY WHERE legacy_request_id IS NOT NULL');
+        const ips = await read('/ips' + range, 'super_admin');
+        assert.deepEqual(ips.rows, [{ ip, country: 'KR', requests: 1, lastSeen: '2026-12-22T15:00:00.000Z' }]);
+        await pool.query('UPDATE visitor_stats SET ip_expires_at = UTC_TIMESTAMP() WHERE legacy_request_id IS NOT NULL');
+        assert.equal((await read('/ips?dataset=legacy', 'super_admin')).rows.length, 0);
+        await require('../../models/visitor-stats').purgeExpiredIps();
+        const retry = await pool.getConnection();
+        try {
+            assert.equal(await restore(retry, rows), 0);
+        } finally { retry.release(); }
+        const [purged] = await pool.query('SELECT COUNT(ip_address) AS ips FROM visitor_stats WHERE legacy_request_id IS NOT NULL');
+        assert.equal(Number(purged[0].ips), 0);
+        assert.deepEqual((await read('?dataset=legacy')).selected, history.selected);
+    });
+    await t.test('원문 없는 백업과 30일이 지난 원본은 통계만 복원하고 중간 오류는 전부 롤백한다', async () => {
+        const { parseLog, parseArchive, archive, restore } = require('../../scripts/import-visitor-logs');
+        const input = ['01', '02'].map(second =>
+            `2026-12-15 01:10:${second} INFO request.ok req=${randomUUID()} method=POST path=/public/posts/one/view status=200 duration=1ms ip=${ip}`
+        ).join('\n');
+        const rows = parseLog(input);
+        const connection = await pool.getConnection();
+        try {
+            await connection.query('DELETE FROM visitor_stats WHERE legacy_request_id IS NOT NULL');
+            await connection.query('SET timestamp = 1798020000');
+            await connection.query(`CREATE TRIGGER fail_second BEFORE INSERT ON visitor_stats FOR EACH ROW
+                BEGIN IF NEW.legacy_request_id = UNHEX('${rows[1].id}') THEN SIGNAL SQLSTATE '45000'; END IF; END`);
+            await assert.rejects(restore(connection, rows), { sqlState: '45000' });
+            await connection.query('DROP TRIGGER fail_second');
+            assert.deepEqual((await read('?dataset=legacy')).selected, { requests: 0, uniqueIps: 0 });
+            for (const snapshot of [parseArchive(archive(rows)), rows]) {
+                if (snapshot === rows) await connection.query('SET timestamp = ' + (Math.max(...rows.map(r => r.at)) + 2592000));
+                assert.equal(await restore(connection, snapshot), 2);
+                const [stored] = await connection.query('SELECT COUNT(ip_address) AS raw, COUNT(ip_expires_at) AS expires FROM visitor_stats WHERE legacy_request_id IS NOT NULL');
+                assert.deepEqual(Object.values(stored[0]).map(Number), [0, 0]);
+                assert.deepEqual((await read('?dataset=legacy')).selected, { requests: 2, uniqueIps: 1 });
+                await connection.query('DELETE FROM visitor_stats WHERE legacy_request_id IS NOT NULL');
+            }
+        } finally {
+            await connection.query('SET timestamp = DEFAULT');
+            connection.release();
+        }
     });
 });

@@ -80,6 +80,25 @@ test('자정 전후·윤년·연도 경계와 전체 기간을 한국 시간의 
     ]) assert.equal(filter(query), null, JSON.stringify(query));
 });
 
+test('이전 로그는 남아 있는 구간과 배포 직전까지만 조회하며 잘못된 구분값을 거부한다', () => {
+    const { analyticsFilter } = require('../utils/visitor-analytics');
+    const filter = query => analyticsFilter(query, new Date('2027-01-05T12:00:00Z'));
+    assert.equal(filter({}).dataset, 'live');
+    const history = filter({ dataset: 'legacy' });
+    assert.equal(history.from, '2026-12-15');
+    assert.equal(history.to, '2026-12-23');
+    assert.equal(history.start, 1797296366);
+    assert.equal(history.end, 1798018821);
+    const day = filter({ dataset: 'legacy', period: 'custom', from: '2026-12-23', to: '2026-12-23' });
+    assert.equal(day.start, Date.parse('2026-12-22T15:00:00Z') / 1000);
+    assert.equal(day.end, history.end);
+    for (const query of [
+        { dataset: 'both' }, { dataset: ['legacy'] }, { dataset: 'legacy', period: '7d' },
+        { dataset: 'legacy', period: 'custom', from: '2026-12-14', to: '2026-12-20' },
+        { dataset: 'legacy', period: 'custom', from: '2026-12-23', to: '2026-12-24' }
+    ]) assert.equal(filter(query), null);
+});
+
 test('방문 기록 요청의 IP가 일반 요청 로그에 남지 않고 다른 요청의 로깅은 유지된다', () => {
     const req = { method: 'POST', originalUrl: '/public/visits', ip: '203.0.113.9' };
     assert.equal(requestMeta(req).ip, undefined);

@@ -1,5 +1,6 @@
 import type { PoolConnection } from 'mysql2/promise';
 import type { AnalyticsFilter, Visit } from '../utils/visitor-analytics';
+import { historyWindow } from '../utils/visitor-analytics';
 
 const { executeQuery, executeConnectionQuery, executeTransaction } = require('./db-utils');
 
@@ -33,8 +34,11 @@ export async function purgeExpiredIps() {
     }
 }
 
+const liveRows = 'event_id IS NOT NULL AND legacy_request_id IS NULL';
+const historicalRows = 'legacy_request_id IS NOT NULL AND event_id IS NULL';
+
 function whereVisits(filter: AnalyticsFilter, includeCountry = true) {
-    const conditions = ['event_id IS NOT NULL', 'created_at < FROM_UNIXTIME(?)'];
+    const conditions = [filter.dataset === 'legacy' ? historicalRows : liveRows, 'created_at < FROM_UNIXTIME(?)'];
     const params: (string | number)[] = [filter.end];
     if (filter.start !== null) {
         conditions.push('created_at >= FROM_UNIXTIME(?)');
@@ -48,22 +52,21 @@ function whereVisits(filter: AnalyticsFilter, includeCountry = true) {
 }
 
 type CountRow = { views: number | string; visitors: number | string };
-const counts = (row: CountRow) => ({ views: Number(row.views), visitors: Number(row.visitors) });
-const countSql = 'COUNT(*) AS views, COUNT(DISTINCT visitor_id) AS visitors';
+const liveCounts = (row: CountRow) => ({ views: Number(row.views), visitors: Number(row.visitors) });
+const historyCounts = (row: CountRow) => ({ requests: Number(row.views), uniqueIps: Number(row.visitors) });
+const liveSql = 'COUNT(*) AS views, COUNT(DISTINCT visitor_id) AS visitors';
+const historySql = 'COUNT(*) AS views, COUNT(DISTINCT legacy_ip_id) AS visitors';
 // TIMESTAMP를 유닉스 시간으로 읽으므로 DB 세션의 시간대와 무관하게 한국 자정에 날짜가 바뀐다.
 const daySql = 'FLOOR((UNIX_TIMESTAMP(created_at) + 32400) / 86400)';
 
 export async function getAnalytics(filter: AnalyticsFilter) {
-    const { today, from, to, country, todayStart } = filter;
+    const { dataset, today, from, to, country, todayStart } = filter;
+    const legacy = dataset === 'legacy';
+    const countSql = legacy ? historySql : liveSql;
+    const counts = legacy ? historyCounts : liveCounts;
     return executeTransaction(async (connection: PoolConnection) => {
         const query = (sql: string, params: (string | number)[]) => executeConnectionQuery(connection, sql, params);
         const { where, params } = whereVisits(filter);
-        const [summary] = await query(`
-            SELECT ${countSql},
-                COUNT(CASE WHEN created_at >= FROM_UNIXTIME(?) THEN 1 END) AS today_views,
-                COUNT(DISTINCT CASE WHEN created_at >= FROM_UNIXTIME(?) THEN visitor_id END) AS today_visitors
-            FROM visitor_stats WHERE event_id IS NOT NULL ${country ? 'AND country = ?' : ''}
-        `, country ? [todayStart, todayStart, country] : [todayStart, todayStart]);
         const [selected] = await query(`SELECT ${countSql} FROM visitor_stats WHERE ${where}`, params);
 
         async function group(column: 'page_url' | 'source' | 'device' | 'country' | typeof daySql) {
@@ -80,14 +83,24 @@ export async function getAnalytics(filter: AnalyticsFilter) {
             }));
         }
 
-        return {
-            today, from, to, country,
-            todayStats: { views: Number(summary.today_views), visitors: Number(summary.today_visitors) },
-            total: counts(summary),
+        const report = {
+            dataset, from, to, country, window: historyWindow,
             selected: counts(selected),
             daily: await group(daySql),
             countries: await group('country'),
-            pages: await group('page_url'),
+            pages: await group('page_url')
+        };
+        if (legacy) return report;
+        const [summary] = await query(`
+            SELECT ${liveSql},
+                COUNT(CASE WHEN created_at >= FROM_UNIXTIME(?) THEN 1 END) AS today_views,
+                COUNT(DISTINCT CASE WHEN created_at >= FROM_UNIXTIME(?) THEN visitor_id END) AS today_visitors
+            FROM visitor_stats WHERE ${liveRows} ${country ? 'AND country = ?' : ''}
+        `, country ? [todayStart, todayStart, country] : [todayStart, todayStart]);
+        return {
+            ...report, today,
+            todayStats: { views: Number(summary.today_views), visitors: Number(summary.today_visitors) },
+            total: liveCounts(summary),
             sources: await group('source'),
             devices: await group('device')
         };
@@ -96,18 +109,19 @@ export async function getAnalytics(filter: AnalyticsFilter) {
 
 export async function getVisitorIps(filter: AnalyticsFilter, page: number) {
     const { where, params } = whereVisits(filter);
+    const legacy = filter.dataset === 'legacy';
     const limit = 20;
     const rows = await executeQuery(`
-        SELECT INET6_NTOA(ip_address) AS ip, country, ${countSql}, UNIX_TIMESTAMP(MAX(created_at)) AS last_seen
+        SELECT INET6_NTOA(ip_address) AS ip, country, ${legacy ? 'COUNT(*) AS views' : liveSql}, UNIX_TIMESTAMP(MAX(created_at)) AS last_seen
         FROM visitor_stats WHERE ${where} AND ip_expires_at > UTC_TIMESTAMP() AND ip_address IS NOT NULL
         GROUP BY ip_address, country
         ORDER BY views DESC, last_seen DESC, ip_address, country
         LIMIT ? OFFSET ?
     `, [...params, limit + 1, (page - 1) * limit]);
     return {
-        page, hasNext: rows.length > limit,
+        dataset: filter.dataset, page, hasNext: rows.length > limit,
         rows: rows.slice(0, limit).map((row: CountRow & { ip: string; country: string; last_seen: string }) => ({
-            ip: row.ip, country: row.country, ...counts(row),
+            ip: row.ip, country: row.country, ...(legacy ? { requests: Number(row.views) } : liveCounts(row)),
             lastSeen: new Date(Number(row.last_seen) * 1000).toISOString()
         }))
     };

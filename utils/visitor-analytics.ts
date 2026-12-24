@@ -7,7 +7,7 @@ const staticPaths = new Set(['/', '/blog', '/projects', '/about', '/contact', '/
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const bots = /bot\b|bot[-_/ ]|spider|crawler|slurp|facebookexternalhit|kakaotalk-scrap|preview|lighthouse|headlesschrome|curl\/|wget\/|python-requests/i;
 
-function pagePath(input: unknown) {
+export function pagePath(input: unknown) {
     if (typeof input !== 'string' || input.length > 2400) return null;
     if (staticPaths.has(input)) return input;
     const match = /^\/(blog|projects)\/([^/]+)$/.exec(input);
@@ -40,7 +40,7 @@ function deviceType(ua: string) {
     return /mobile|iphone|ipod|android|windows phone/i.test(ua) ? 'mobile' : 'desktop';
 }
 
-function countryCode(ip: string): string {
+export function countryCode(ip: string): string {
     try {
         const code = require('geoip-country').lookup(ip)?.country;
         return typeof code === 'string' && /^[A-Z]{2}$/.test(code) ? code : 'ZZ';
@@ -71,6 +71,12 @@ const DAY = 86400;
 const KST = 9 * 3600;
 const isoDay = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
 
+// 보관된 첫 API 로그부터 방문 통계를 수집하는 웹 릴리스가 활성화되기 직전까지.
+export const historyWindow = {
+    start: '2026-12-15T09:59:26+09:00',
+    end: '2026-12-23T18:40:21+09:00'
+} as const;
+
 function validDate(date: unknown): date is string {
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '1970-01-02') return false;
     const timestamp = Date.parse(date);
@@ -78,30 +84,37 @@ function validDate(date: unknown): date is string {
 }
 
 export function analyticsFilter(query: Record<string, unknown>, now = new Date()) {
-    const { period = '7d', country = '' } = query;
+    const { dataset = 'live', country = '' } = query;
+    if (dataset !== 'live' && dataset !== 'legacy') return null;
+    const legacy = dataset === 'legacy';
+    const { period = legacy ? 'all' : '7d' } = query;
+    if (legacy && period !== 'all' && period !== 'custom') return null;
     if (typeof country !== 'string' || (country && !/^[A-Z]{2}$/.test(country))) return null;
     const midnight = Math.floor((now.getTime() / 1000 + KST) / DAY) * DAY;
     const today = isoDay(midnight);
     let from: string | null;
-    let to = today;
+    const first = historyWindow.start.slice(0, 10);
+    const last = legacy ? historyWindow.end.slice(0, 10) : today;
+    let to = last;
     switch (period) {
         case 'today': from = today; break;
         case 'yesterday': from = to = isoDay(midnight - DAY); break;
         case '7d': from = isoDay(midnight - 6 * DAY); break;
         case '30d': from = isoDay(midnight - 29 * DAY); break;
-        case 'all': from = null; break;
+        case 'all': from = legacy ? first : null; break;
         case 'custom':
-            if (!validDate(query.from) || !validDate(query.to) || query.from > query.to || query.to > today) return null;
+            if (!validDate(query.from) || !validDate(query.to) || query.from > query.to || query.to > last
+                || (legacy && query.from < first)) return null;
             from = query.from;
             to = query.to;
             break;
         default: return null;
     }
     return {
-        today, from, to, country,
+        dataset, today, from, to, country,
         todayStart: midnight - KST,
-        start: from ? Date.parse(from) / 1000 - KST : null,
-        end: Date.parse(to) / 1000 - KST + DAY
+        start: legacy && from === first ? Date.parse(historyWindow.start) / 1000 : from ? Date.parse(from) / 1000 - KST : null,
+        end: legacy && to === last ? Date.parse(historyWindow.end) / 1000 : Date.parse(to) / 1000 - KST + DAY
     };
 }
 

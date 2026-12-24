@@ -435,13 +435,16 @@ PUT /admin/settings         # 설정 업데이트
 
 ### 방문 통계
 
-관리자 메뉴의 **방문 통계**(`/admin/analytics`)에서 오늘·어제·최근 7일·최근 30일·전체·직접 지정 기간과 국가를 함께 선택합니다. 날짜 경계는 한국 시간 자정이고 직접 지정한 종료일도 포함합니다. 오늘과 누적 카드는 국가만 반영합니다. 국가별 표에는 선택 기간의 모든 국가가 나옵니다.
+관리자 메뉴의 **방문 통계**(`/admin/analytics`)에서 **배포 이후**와 **이전 로그**를 전환합니다. 두 자료의 수치는 합산하지 않습니다. 날짜 경계는 한국 시간 자정이고 직접 지정한 종료일도 포함합니다. 국가별 표에는 선택 기간의 모든 국가가 나옵니다.
+
+- **배포 이후**(`dataset=live`, 기본값)에는 2026년 12월 23일 18시 40분 21초부터 수집한 공개 페이지 방문 기록이 나옵니다. 오늘·어제·최근 7일·최근 30일·전체·직접 지정 기간과 국가를 함께 선택합니다. 오늘과 누적 카드는 국가만 반영합니다.
+- **이전 로그**(`dataset=legacy`)에는 2026년 12월 15일 09시 59분 26초부터 배포 직전까지 보관된 API 로그에서 복원한 블로그 글과 프로젝트 상세 조회 요청이 나옵니다. 전체(기본값)와 이 기간 안의 직접 지정만 지원합니다. `requests`는 HTTP 200인 조회 요청 수, `uniqueIps`는 각 범위에서 같은 IP를 한 번만 센 값입니다. 중복 요청이나 봇이 포함될 수 있습니다. 다른 페이지의 방문, 브라우저별 순방문자, 유입 경로, 기기는 알 수 없습니다.
 
 | 경로 | 권한 | 처리 내용 |
 | --- | --- | --- |
 | `POST /public/visits` | 허용된 사이트 출처 | 공개 페이지 한 번의 조회를 기록합니다. 같은 이벤트를 다시 보내도 한 번만 셉니다. |
-| `GET /admin/analytics` | `dashboard.read` | 방문자 수와 조회수를 기간·날짜·페이지·국가·유입 경로·기기별로 집계합니다. IP와 방문자 ID는 응답에서 제외합니다. |
-| `GET /admin/analytics/ips` | `super_admin` | **접속 IP**를 열었을 때 보관 중인 IP별 방문자 수·조회수·최근 방문 시각을 20건씩 표시합니다. |
+| `GET /admin/analytics` | `dashboard.read` | 선택한 자료를 기간·날짜·페이지·국가별로 집계합니다. 원문 IP와 개인별 식별자는 응답에서 제외합니다. |
+| `GET /admin/analytics/ips` | `super_admin` | **접속 IP**를 열었을 때 보관 중인 IP와 국가별 집계를 20건씩 표시합니다. 이전 로그는 요청 수와 최근 요청 시각을 제공합니다. |
 
 - **순방문자**는 브라우저에 365일 동안 저장하는 `noonday_visitor` 쿠키의 무작위 ID를 해시해 구분합니다. 같은 브라우저가 여러 날 방문해도 선택 기간 내 한 명으로 계산합니다. 쿠키를 지우거나 기기·브라우저가 바뀌면 다른 방문자로 집계될 수 있습니다.
 - **조회수**는 공개 페이지를 열거나 다른 경로로 이동할 때 기록합니다. 검색 조건·해시 변경, 로그인한 관리자, 알려진 봇은 제외합니다. 상세 페이지는 공개된 글과 프로젝트만 기록합니다. 기존 글과 프로젝트의 `view_count`는 계속 별도로 관리합니다.
@@ -470,7 +473,20 @@ SOURCE_DB_SCHEMA=portfolio_old TARGET_DB_SCHEMA=portfolio_new npm run migrate:co
 
 콘텐츠 이전 대상은 프로필, 소셜 링크, 스킬, 프로젝트, 블로그, 태그, 경력, 관심사, 공개 설정입니다. 관리자 활동 로그, 문의 메시지, 조회 통계는 초기화합니다.
 
-방문 통계는 API를 올리기 전에 MariaDB에 [011_visitor_stats.sql](migrations/011_visitor_stats.sql)을 적용합니다. 마이그레이션 이력을 관리하는 DB에서는 `npm run migrate`에 포함됩니다. 기존 스키마만 가져와 적용 이력이 없는 DB는 백업과 스키마 확인 후 011 SQL을 별도로 적용합니다. 기존 `visitor_stats` 테이블이 있으면 열과 인덱스를 추가합니다. 이전 행은 보존하며 이벤트 ID가 있는 신규 조회부터 집계합니다.
+방문 통계는 API를 올리기 전에 MariaDB에 [011_visitor_stats.sql](migrations/011_visitor_stats.sql)과 [012_visitor_log_history.sql](migrations/012_visitor_log_history.sql)을 순서대로 적용합니다. 마이그레이션 이력을 관리하는 DB에서는 `npm run migrate`에 포함됩니다. 기존 스키마만 가져와 적용 이력이 불완전한 DB는 백업과 스키마 확인 후 필요한 SQL만 별도로 적용합니다. `event_id`가 있는 신규 기록과 `legacy_request_id`가 있는 이전 로그를 구분합니다. 두 ID가 모두 없는 기존 행은 집계에서 제외합니다.
+
+#### 이전 로그 검증과 복원
+
+[복원 도구](scripts/import-visitor-logs.ts)는 추려 둔 UTC 로그 전체를 표준 입력으로 받습니다. `--check`는 파싱과 건수만 확인하고 `--archive`는 원문 IP와 쿼리 문자열을 제거한 JSON을 출력합니다. `--apply`만 현재 환경 변수로 지정된 DB에 반영합니다. 마지막 인자는 백업에서 확인한 전체 요청 건수입니다.
+
+```sh
+gzip -dc "$RAW" | node --import tsx scripts/import-visitor-logs.ts --check raw "$COUNT"
+gzip -dc "$RAW" | node --import tsx scripts/import-visitor-logs.ts --archive raw "$COUNT" | gzip > "$ARCHIVE"
+gzip -dc "$RAW" | node --import tsx scripts/import-visitor-logs.ts --apply raw "$COUNT"
+gzip -dc "$ARCHIVE" | node --import tsx scripts/import-visitor-logs.ts --check sanitized "$COUNT"
+```
+
+보관 권한을 제한하고 압축과 체크섬을 확인합니다. 도구는 원래 요청 시각부터 30일이 지난 원문 IP를 저장하지 않습니다. 같은 IP의 요청 ID 하나에서 그룹 키를 만들어 삭제 이후에도 고유 IP 수가 유지됩니다. 트랜잭션 안에서 백업 전체와 저장 결과를 대조합니다. 동일한 백업을 다시 적용하면 추가·갱신하지 않고, 일부만 일치하면 중단합니다. 복원 검증 후 원문이 있는 임시 백업을 폐기합니다. 이후에는 위 마지막 명령의 `--check`를 `--apply`로 바꿔 원문 IP 없이 통계를 복원할 수 있습니다.
 
 전용 로컬 MariaDB가 있다면 `VISITOR_TEST_PORT=포트번호 npm run test:analytics`로 실제 SQL과 라우트를 검사할 수 있습니다. 테스트는 127.0.0.1의 지정 포트에 root로 접속해 임의 이름의 테스트 DB를 만들고 종료 시 해당 DB만 삭제합니다. 비밀번호가 필요하면 `VISITOR_TEST_PASSWORD`를 설정합니다.
 
@@ -490,7 +506,7 @@ SOURCE_DB_SCHEMA=portfolio_old TARGET_DB_SCHEMA=portfolio_new npm run migrate:co
 | `admin_sessions`   | 관리자 세션   | session_id, refresh_token_hash, revoked_at |
 | `contact_messages` | 연락처 메시지 | name, email, message, is_read            |
 | `site_settings`    | 사이트 설정   | key, value, type, is_public              |
-| `visitor_stats`   | 공개 페이지별 방문 기록 | page_url, visitor_id, event_id, country, created_at, ip_address, ip_expires_at |
+| `visitor_stats`   | 공개 페이지별 방문 기록과 이전 상세 조회 요청 | page_url, visitor_id, event_id, legacy_request_id, legacy_ip_id, country, created_at, ip_address, ip_expires_at |
 
 ### **관계도**
 
