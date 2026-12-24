@@ -44,7 +44,7 @@ test('ContactMessages.getUnread binds pagination limit and offset', async () => 
 
     await fixture.model.getUnread(25, 50);
 
-    assert.equal(fixture.operations[0].sql.includes('where is_read = false'), true);
+    assert.equal(fixture.operations[0].sql.includes('where (is_read = false or is_read is null)'), true);
     assert.equal(fixture.operations[0].sql.includes('limit ? offset ?'), true);
     assert.deepEqual(fixture.operations[0].params, [25, 50]);
 });
@@ -55,7 +55,7 @@ test('ContactMessages.countAll can count unread messages', async () => {
     const total = await fixture.model.countAll({ unread: true });
 
     assert.equal(total, 7);
-    assert.equal(fixture.operations[0].sql.includes('where is_read = false'), true);
+    assert.equal(fixture.operations[0].sql.includes('where (is_read = false or is_read is null)'), true);
     assert.deepEqual(fixture.operations[0].params, []);
 });
 
@@ -120,4 +120,18 @@ test('marking a contact read rolls back when the response record cannot be read'
         ['transaction', 'update'], ['transaction', 'select'],
         ['transaction', 'update'], ['transaction', 'select']
     ]);
+});
+
+test('읽은 문의 검색과 건수는 같은 필터로 특수문자를 찾는다', async () => {
+    const { model, operations } = createContactMessagesFixture();
+    const filters = { unread: false, search: '10%_!' };
+    await model.getAll(20, 40, filters);
+    await model.countAll(filters);
+    for (const op of operations) {
+        assert.match(op.sql, /where is_read = true and \(/);
+        assert.equal(op.sql.match(/like \? escape '!'/g).length, 4);
+        assert.deepEqual(op.params.slice(0, 4), Array(4).fill('%10!%!_!!%'));
+    }
+    assert.match(operations[0].sql, /order by created_at desc, id desc limit \? offset \?/);
+    assert.deepEqual(operations[0].params.slice(4), [20, 40]);
 });

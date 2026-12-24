@@ -15,6 +15,12 @@ const router = express.Router();
  *     security:
  *       - bearerAuth: []
  *     description: '필요 권한: logs.read.'
+ *     parameters:
+ *       - in: query
+ *         name: include_options
+ *         description: 전체 활동의 사용자, 액션, 리소스 필터 선택지를 포함합니다.
+ *         schema:
+ *           type: boolean
  *     responses:
  *       '200':
  *         description: 성공
@@ -31,6 +37,18 @@ const router = express.Router();
  *                 data:
  *                   type: object
  *                   properties:
+ *                     users:
+ *                       type: array
+ *                       items:
+ *                         type: string
+ *                     actions:
+ *                       type: array
+ *                       items:
+ *                         type: string
+ *                     resources:
+ *                       type: array
+ *                       items:
+ *                         type: string
  *                     total:
  *                       oneOf:
  *                         - type: integer
@@ -79,11 +97,14 @@ router.get('/logs/stats',
     requirePermission('logs.read'),
     async (req, res) => {
         try {
-            const stats = await ActivityLogs.getStats();
+            const [stats, options] = await Promise.all([
+                ActivityLogs.getStats(),
+                req.query.include_options === 'true' ? ActivityLogs.getFilterOptions() : {}
+            ]);
 
             res.json({
                 success: true,
-                data: stats
+                data: { ...stats, ...options }
             });
 
         } catch (error) {

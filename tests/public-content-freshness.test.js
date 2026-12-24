@@ -170,7 +170,7 @@ test('목록 전용 응답은 편집 원본과 갤러리를 생략하고 기본 
     const router = loadPublicRoute({ Projects: model, BlogPosts: model, CacheUtils: createCacheStub() });
     const server = await startRouterServer(router);
     try {
-        for (const path of ['/posts', '/projects']) {
+        for (const path of ['/posts', '/projects', '/posts/tag/example']) {
             const response = await fetch(server.baseUrl + path + '?view=list');
             const { data, pagination } = await response.json();
             assert.equal(pagination.total, 3);
@@ -178,7 +178,7 @@ test('목록 전용 응답은 편집 원본과 갤러리를 생략하고 기본 
             assert.equal(data[0].content, undefined);
             assert.equal(data[0].content_json, undefined);
             assert.equal(data[0].content_html, undefined);
-            if (path === '/posts') {
+            if (path.startsWith('/posts')) {
                 assert.equal(data[0].content_text, entry.content_text);
                 assert.equal(data[1].content, legacy.content);
             } else {

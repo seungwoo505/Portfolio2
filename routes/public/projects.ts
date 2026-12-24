@@ -6,6 +6,7 @@ const Projects = require('../../models/projects');
 const { isValidSlug } = require('../../utils/slug');
 const { sendSuccess } = require('../../utils/api-response');
 const {
+    CacheUtils,
     badRequest,
     buildPaginationMeta,
     buildProjectFilters,
@@ -32,10 +33,10 @@ router.use('/projects', preventContentCaching);
  *       - in: query
  *         name: view
  *         required: false
- *         description: list로 지정하면 갤러리와 편집 원본을 제외하고 본문은 최대 160자의 미리보기로 제공합니다.
+ *         description: list는 요약과 설명이 없을 때 최대 160자의 미리보기를, search는 검색용 본문을 제공합니다. 둘 다 갤러리와 편집 JSON을 생략합니다.
  *         schema:
  *           type: string
- *           enum: [list]
+ *           enum: [list, search]
  *       - in: query
  *         name: page
  *         required: false
@@ -57,7 +58,7 @@ router.use('/projects', preventContentCaching);
  *       - in: query
  *         name: search
  *         required: false
- *         description: 제목, 설명, 본문, 기술 문자열 검색
+ *         description: 제목, 요약, 설명, 본문, 기술 문자열에서 한글 초성 검색을 지원하며 %, _ 등의 기호는 문자 그대로 찾습니다.
  *         schema:
  *           type: string
  *       - in: query
@@ -529,6 +530,10 @@ function projectListItem({
     return { ...project, content_text: preview.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '') };
 }
 
+function projectSearchItem({ content_json, content_html, images, long_description, ...project }) {
+    return project;
+}
+
 router.get('/projects', async (req: Request, res: Response) => {
     try {
         const filters = buildProjectFilters(req.query);
@@ -540,7 +545,11 @@ router.get('/projects', async (req: Request, res: Response) => {
             loadTotal: () => Projects.getCountWithFilters(filters)
         });
 
-        const items = data.items.map(item => publicContentDates(req.query.view === 'list' ? projectListItem(item) : item));
+        const items = data.items.map(item => {
+            if (filters.view === 'list') return publicContentDates(projectListItem(item));
+            if (filters.view === 'search') return publicContentDates(projectSearchItem(item));
+            return publicContentDates(item);
+        });
         return sendSuccess(res, items, {
             pagination: buildPaginationMeta(filters, data.total)
         });
@@ -561,7 +570,8 @@ router.post('/projects/:slug/view', async (req: Request, res: Response) => {
             slug,
             req,
             loadTarget: () => Projects.getPublishedViewTarget(slug),
-            increment: (id: number) => Projects.incrementView(id)
+            increment: (id: number) => Projects.incrementView(id),
+            invalidate: () => CacheUtils.invalidateResources('projects')
         });
         if (!result) return notFound(res, '프로젝트를 찾을 수 없습니다.');
 

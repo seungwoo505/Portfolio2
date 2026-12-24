@@ -1,8 +1,9 @@
+import { koreanTimestamp } from '../../../utils/korea-time';
 const { escapeCsvField } = require('../../../utils/csv');
 
 const csvHeaders = [
     'ID', '사용자 ID', '사용자명', '액션', '리소스 타입',
-    '리소스 ID', '리소스명', '상세정보', 'IP 주소', 'OS + 브라우저', '생성일'
+    '리소스 ID', '리소스명', '상세정보', 'IP 주소', 'OS + 브라우저', '생성일(KST)'
 ];
 
 const mapLogToCsvRow = (log) => [
@@ -11,12 +12,12 @@ const mapLogToCsvRow = (log) => [
     log.username,
     log.action,
     log.resource_type,
-    log.resource_id || '',
+    log.resource_id ?? '',
     log.resource_name || '',
     log.details || '',
     log.ip_address || '',
     log.user_agent || '',
-    new Date(log.created_at).toLocaleString('ko-KR')
+    koreanTimestamp(log.created_at)
 ];
 
 const buildActivityLogsCsv = (logs) => [

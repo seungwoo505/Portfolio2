@@ -1,12 +1,29 @@
+import { matchColumns } from '../../utils/sql-search';
+
 const { executeConnectionQuerySingle, executeQuery, executeQuerySingle } = require('../db-utils');
 
-const getAll = async (limit = 50, offset = 0) => (
-    await executeQuery(`
-        SELECT * FROM contact_messages 
-        ORDER BY created_at DESC 
+const contactFilter = ({ unread = null, search = '' } = {}) => {
+    const conditions = [];
+    const values = [];
+    if (unread === true) conditions.push('(is_read = FALSE OR is_read IS NULL)');
+    if (unread === false) conditions.push('is_read = TRUE');
+    if (search) {
+        const { condition, params } = matchColumns(['name', 'email', 'subject', 'message'], search);
+        conditions.push(condition);
+        values.push(...params);
+    }
+    return { where: conditions.length ? 'WHERE ' + conditions.join(' AND ') : '', values };
+};
+
+const getAll = async (limit = 50, offset = 0, filters = {}) => {
+    const { where, values } = contactFilter(filters);
+    return await executeQuery(`
+        SELECT * FROM contact_messages
+        ${where}
+        ORDER BY created_at DESC, id DESC
         LIMIT ? OFFSET ?
-    `, [limit, offset])
-);
+    `, [...values, limit, offset]);
+};
 
 const getById = async (id, connection?) => {
     const query = 'SELECT * FROM contact_messages WHERE id = ?';
@@ -15,22 +32,13 @@ const getById = async (id, connection?) => {
         : await executeQuerySingle(query, [id]);
 };
 
-const getUnread = async (limit = 50, offset = 0) => (
-    await executeQuery(`
-        SELECT * FROM contact_messages 
-        WHERE is_read = FALSE
-        ORDER BY created_at DESC 
-        LIMIT ? OFFSET ?
-    `, [limit, offset])
-);
+const getUnread = async (limit = 50, offset = 0) => getAll(limit, offset, { unread: true });
 
-const countAll = async ({ unread = null } = {}) => {
-    const whereClause = unread === true ? 'WHERE is_read = FALSE' : '';
+const countAll = async (filters = {}) => {
+    const { where, values } = contactFilter(filters);
     const result = await executeQuerySingle(`
-        SELECT COUNT(*) AS total
-        FROM contact_messages
-        ${whereClause}
-    `);
+        SELECT COUNT(*) AS total FROM contact_messages ${where}
+    `, values);
 
     return Number(result?.total || 0);
 };
@@ -39,21 +47,12 @@ const getByEmail = async (email, limit = 10) => (
     await executeQuery(`
         SELECT * FROM contact_messages 
         WHERE email = ?
-        ORDER BY created_at DESC 
+        ORDER BY created_at DESC, id DESC
         LIMIT ?
     `, [email, limit])
 );
 
-const search = async (searchTerm, limit = 50) => {
-    const query = `
-        SELECT * FROM contact_messages 
-        WHERE name LIKE ? OR email LIKE ? OR subject LIKE ? OR message LIKE ?
-        ORDER BY created_at DESC 
-        LIMIT ?
-    `;
-    const term = `%${searchTerm}%`;
-    return await executeQuery(query, [term, term, term, term, limit]);
-};
+const search = async (searchTerm, limit = 50) => getAll(limit, 0, { search: searchTerm });
 
 module.exports = {
     countAll,

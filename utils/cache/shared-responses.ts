@@ -27,7 +27,7 @@ export async function responseKey(key: string): Promise<string | null> {
 }
 
 export async function invalidateResponses(resources: string[]) {
-    const targets = ['blog', 'social_links'].filter(group => resources.includes(group));
+    const targets = ['blog', 'projects', 'social_links'].filter(group => resources.includes(group));
     if (!targets.length) return;
     try {
         const client = await sharedClient();

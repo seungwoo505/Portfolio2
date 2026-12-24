@@ -62,8 +62,8 @@ module.exports = {
                 github_url || null,
                 start_date || null,
                 end_date || null,
-                is_ongoing || false,
-                status || 'completed',
+                status ? status === 'in_progress' : Boolean(is_ongoing),
+                status || (is_ongoing ? 'in_progress' : 'completed'),
                 is_featured || false,
                 is_published || false,
                 display_order || 0,
@@ -151,8 +151,17 @@ module.exports = {
             if (github_url !== undefined) updateFields.push('github_url = ?'), updateValues.push(github_url);
             if (start_date !== undefined) updateFields.push('start_date = ?'), updateValues.push(start_date);
             if (end_date !== undefined) updateFields.push('end_date = ?'), updateValues.push(end_date);
-            if (is_ongoing !== undefined) updateFields.push('is_ongoing = ?'), updateValues.push(is_ongoing);
-            if (status !== undefined) updateFields.push('status = ?'), updateValues.push(status);
+            if (status !== undefined || is_ongoing !== undefined) {
+                updateFields.push('is_ongoing = ?');
+                updateValues.push(status ? status === 'in_progress' : Boolean(is_ongoing));
+                if (status || is_ongoing) {
+                    updateFields.push('status = ?');
+                    updateValues.push(status || 'in_progress');
+                } else {
+                    // 진행 여부만 저장하는 이전 편집기에서도 예정 상태를 유지한다.
+                    updateFields.push("status = CASE WHEN status = 'planned' THEN 'planned' ELSE 'completed' END");
+                }
+            }
             if (is_featured !== undefined) {
                 updateFields.push('is_featured = ?'), updateValues.push(is_featured);
             }

@@ -1,20 +1,8 @@
+import { koreanDateRange } from '../../utils/korea-time';
+import { matchColumns } from '../../utils/sql-search';
+
 const { executeQuery, executeQuerySingle } = require('../db-utils');
 const { clampInteger } = require('../../utils/pagination');
-
-const buildDateCondition = (dateFilter) => {
-    switch (dateFilter) {
-        case 'today':
-            return 'DATE(l.created_at) = CURDATE()';
-        case 'yesterday':
-            return 'DATE(l.created_at) = DATE_SUB(CURDATE(), INTERVAL 1 DAY)';
-        case 'week':
-            return 'l.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)';
-        case 'month':
-            return 'l.created_at >= DATE_SUB(NOW(), INTERVAL 1 MONTH)';
-        default:
-            return null;
-    }
-};
 
 const buildFilterWhere = (filters: Record<string, any> = {}) => {
     const {
@@ -28,14 +16,11 @@ const buildFilterWhere = (filters: Record<string, any> = {}) => {
     const values = [];
 
     if (search) {
-        where.push(`(
-            u.username LIKE ? OR
-            l.action LIKE ? OR
-            l.resource_type LIKE ? OR
-            COALESCE(l.details, '') LIKE ?
-        )`);
-        const searchPattern = `%${search}%`;
-        values.push(searchPattern, searchPattern, searchPattern, searchPattern);
+        const { condition, params } = matchColumns([
+            'u.username', 'l.action', 'l.resource_type', 'l.details'
+        ], search);
+        where.push(condition);
+        values.push(...params);
     }
 
     if (user !== 'all') {
@@ -53,9 +38,10 @@ const buildFilterWhere = (filters: Record<string, any> = {}) => {
         values.push(resource_type);
     }
 
-    const dateCondition = buildDateCondition(date_filter);
-    if (dateCondition) {
-        where.push(dateCondition);
+    const range = koreanDateRange(date_filter, filters.now);
+    if (range) {
+        where.push('l.created_at >= FROM_UNIXTIME(?) AND l.created_at < FROM_UNIXTIME(?)');
+        values.push(...range);
     }
 
     return {

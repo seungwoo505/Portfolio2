@@ -201,3 +201,21 @@ test('/api-docs 화면 리소스와 JSON 명세가 정상 제공된다', async (
         }
     } finally { await server.close(); }
 });
+
+test('공유 응답 참조까지 해석하면 본문이 있는 모든 성공 응답의 자료형이 정의되어 있다', async () => {
+    const spec = await SwaggerParser.dereference(getSpec());
+    const missing = [];
+    for (const { method, path, operation } of operations(spec)) {
+        for (const [status, response] of Object.entries(operation.responses)) {
+            if (!status.startsWith('2') || status === '204') continue;
+            if (!response.content?.['application/json']?.schema && !response.content?.['text/csv']?.schema) {
+                missing.push(method + ' ' + path + ' ' + status);
+            }
+        }
+    }
+    assert.deepEqual(missing, []);
+    const schema = spec.paths['/admin/contacts'].get.responses['200'].content['application/json'].schema;
+    const contact = schema.allOf[0].properties.data.items;
+    assert.ok(contact.required.includes('status') && contact.required.includes('is_read'));
+    assert.deepEqual(contact.properties.status.enum, ['unread', 'read']);
+});

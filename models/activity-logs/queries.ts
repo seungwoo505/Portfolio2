@@ -1,3 +1,5 @@
+import { matchColumns } from '../../utils/sql-search';
+
 const {
     buildFilterWhere,
     clampInteger,
@@ -20,7 +22,7 @@ module.exports = {
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
             ${whereClause}
-            ORDER BY l.created_at DESC
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ? OFFSET ?
         `, [...values, pageLimit, pageOffset]);
     },
@@ -33,7 +35,7 @@ module.exports = {
             SELECT ${selectColumns}
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
-            ORDER BY l.created_at DESC
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ? OFFSET ?
         `, [pageLimit, pageOffset]);
     },
@@ -47,7 +49,7 @@ module.exports = {
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
             WHERE l.admin_id = ?
-            ORDER BY l.created_at DESC
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ? OFFSET ?
         `, [adminId, pageLimit, pageOffset]);
     },
@@ -60,7 +62,7 @@ module.exports = {
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
             WHERE l.resource_type = ? AND l.resource_id = ?
-            ORDER BY l.created_at DESC
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ?
         `, [resourceType, resourceId, pageLimit]);
     },
@@ -73,7 +75,7 @@ module.exports = {
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
             WHERE l.action = ?
-            ORDER BY l.created_at DESC
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ?
         `, [action, pageLimit]);
     },
@@ -86,27 +88,25 @@ module.exports = {
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
             WHERE l.created_at BETWEEN ? AND ?
-            ORDER BY l.created_at DESC
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ?
         `, [startDate, endDate, pageLimit]);
     },
 
     async search(searchTerm, limit = 50) {
         const pageLimit = parseLimit(limit, 50);
-        const searchPattern = `%${searchTerm}%`;
+        const { condition, params } = matchColumns([
+            'l.action', 'l.resource_type', 'l.details', 'u.username', 'u.full_name'
+        ], searchTerm);
 
         return await executeQuery(`
             SELECT ${selectColumns}
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
-            WHERE l.action LIKE ?
-               OR l.resource_type LIKE ?
-               OR COALESCE(l.details, '') LIKE ?
-               OR u.username LIKE ?
-               OR u.full_name LIKE ?
-            ORDER BY l.created_at DESC
+            WHERE ${condition}
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ?
-        `, [searchPattern, searchPattern, searchPattern, searchPattern, searchPattern, pageLimit]);
+        `, [...params, pageLimit]);
     },
 
     async findByUser(userId, limit = 100) {
@@ -117,7 +117,7 @@ module.exports = {
             FROM admin_activity_logs l
             LEFT JOIN admin_users u ON l.admin_id = u.id
             WHERE l.admin_id = ?
-            ORDER BY l.created_at DESC
+            ORDER BY l.created_at DESC, l.id DESC
             LIMIT ?
         `, [userId, pageLimit]);
     },

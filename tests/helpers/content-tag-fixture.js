@@ -101,7 +101,7 @@ const createContentTagFixture = (family, { skills = new Map(), skillLinks = [] }
                 selected = selected.filter(row => searchFields.some((field, index) =>
                     String(row[field] || '').includes(String(searchParams[index]).slice(1, -1))));
             }
-            if (sql.includes('count(distinct p.id)')) return [{ total: selected.length }];
+            if (sql.includes('count(*)')) return [{ total: selected.length }];
             if (sql.includes('limit ? offset ?')) selected = selected.slice(params.at(-1), params.at(-1) + params.at(-2));
             return selected.map(row => ({
                 ...row,

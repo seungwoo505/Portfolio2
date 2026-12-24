@@ -295,6 +295,36 @@ const swaggerComponents = {
                 }
             }
         },
+        PublicComment: {
+            type: 'object',
+            required: ['id', 'author', 'body', 'created_at'],
+            properties: {
+                id: { type: 'integer' },
+                author: { type: 'string' },
+                body: { type: 'string' },
+                created_at: { type: 'string', description: 'UTC 기준 댓글 작성 시각' }
+            }
+        },
+        AdminComment: {
+            allOf: [
+                { $ref: '#/components/schemas/PublicComment' },
+                {
+                    type: 'object',
+                    required: ['status', 'title', 'slug', 'is_published'],
+                    properties: {
+                        status: { type: 'string', enum: ['pending', 'approved', 'hidden'] },
+                        title: { type: 'string' },
+                        slug: { type: 'string', nullable: true },
+                        is_published: { type: 'integer', nullable: true }
+                    }
+                }
+            ]
+        },
+        PostTag: {
+            type: 'object',
+            required: ['id', 'name', 'slug'],
+            properties: { id: { type: 'integer' }, name: { type: 'string' }, slug: { type: 'string' } }
+        },
         Success: {
             type: "object",
             properties: {

@@ -1,3 +1,4 @@
+import { publicContentDates } from '../../../utils/content-dates';
 const express = require('express');
 const ActivityLogs = require('../../../models/activity-logs');
 const { authenticateToken, requirePermission } = require('../../../middleware/auth');
@@ -36,7 +37,7 @@ const router = express.Router();
  *           default: 50
  *       - in: query
  *         name: search
- *         description: 사용자명·액션·리소스 유형·상세 내용에서 검색
+ *         description: 사용자명·액션·리소스 유형·상세 내용에서 문자 그대로 검색
  *         schema:
  *           type: string
  *       - in: query
@@ -57,6 +58,7 @@ const router = express.Router();
  *           default: all
  *       - in: query
  *         name: date_filter
+ *         description: 한국 시간 기준 오늘, 어제, 오늘을 포함한 최근 7일, 이번 달 1일부터 오늘까지를 지원합니다.
  *         schema:
  *           type: string
  *           enum:
@@ -115,8 +117,8 @@ const router = express.Router();
  *                             nullable: true
  *                           created_at:
  *                             type: string
- *                             description: DB 날짜 문자열(YYYY-MM-DD HH:mm:ss)
- *                             example: '2026-10-15 12:00:00'
+ *                             format: date-time
+ *                             example: '2026-10-15T12:00:00Z'
  *                         additionalProperties: true
  *                 - type: object
  *                   properties:
@@ -166,16 +168,19 @@ router.get('/logs',
 
             const filters = {
                 ...normalizeLogFilters(req.query),
+                now: Date.now(),
                 limit: pagination.limit,
                 offset: pagination.offset
             };
-            const logs = await ActivityLogs.findWithFilters(filters);
-            const total = await ActivityLogs.countWithFilters(filters);
+            const [logs, total] = await Promise.all([
+                ActivityLogs.findWithFilters(filters),
+                ActivityLogs.countWithFilters(filters)
+            ]);
             const meta = buildPaginationMeta(pagination, total);
 
             res.json({
                 success: true,
-                data: logs,
+                data: logs.map(publicContentDates),
                 pagination: { ...meta, pages: meta.totalPages }
             });
 

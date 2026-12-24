@@ -19,6 +19,18 @@ const router = express.Router();
  *     responses:
  *       '200':
  *         description: 최근 댓글 20개 및 다음 목록 커서
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data, next]
+ *               properties:
+ *                 success: { type: boolean }
+ *                 next: { type: integer, nullable: true }
+ *                 data:
+ *                   type: array
+ *                   maxItems: 20
+ *                   items: { $ref: '#/components/schemas/PublicComment' }
  *       '404':
  *         description: 비공개 글 또는 댓글 사용 중지
  *   post:
@@ -38,6 +50,9 @@ const router = express.Router();
  *     responses:
  *       '201':
  *         description: 승인 대기 중
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Success' }
  *       '404':
  *         description: 비공개 글 또는 댓글 사용 중지
  */

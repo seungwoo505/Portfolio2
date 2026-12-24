@@ -1,7 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const express = require('express');
-const { loadAdminRoute } = require('./helpers/admin-route-loader');
+const { loadAdminRoute, requestJson } = require('./helpers/admin-route-loader');
 
 const {
     clearRootModules,
@@ -9,28 +8,6 @@ const {
     resolveFromRoot,
     stubRootModule
 } = require('./helpers/module-loader');
-
-const requestJson = async (router, path) => {
-    const app = express();
-    app.use(router);
-
-    const server = await new Promise((resolve) => {
-        const activeServer = app.listen(0, '127.0.0.1', () => resolve(activeServer));
-    });
-
-    try {
-        const { port } = server.address();
-        const response = await fetch(`http://127.0.0.1:${port}${path}`);
-        return {
-            status: response.status,
-            body: await response.json()
-        };
-    } finally {
-        await new Promise((resolve, reject) => {
-            server.close((error) => (error ? reject(error) : resolve()));
-        });
-    }
-};
 
 const stubAdminMiddleware = () => {
     stubRootModule(['middleware', 'auth.ts'], {
@@ -214,4 +191,39 @@ test('admin project list rejects invalid featured filters before model calls', a
     assert.equal(body.message, 'featured 값은 boolean이어야 합니다.');
     assert.equal(getAllCalled, false);
     assert.equal(getFeaturedCalled, false);
+});
+
+test('문의 목록과 읽음 처리의 상태, 숫자와 UTC 기준 시각을 함께 반환한다', async () => {
+    const records = [0, 1].map(is_read => ({ id: is_read + 1, is_read, created_at: '2026-12-23 15:05:00' }));
+    const router = loadAdminRoute(['routes', 'admin', 'contacts.ts'], [{
+        segments: ['models', 'contact-messages.ts'],
+        moduleExports: {
+            getAll: async () => records, countAll: async () => records.length,
+            markAsRead: async () => ({ ...records[0], is_read: 1, read_at: '2026-12-23 15:25:00' })
+        }
+    }]);
+    const { body } = await requestJson(router, '/contacts');
+    assert.deepEqual(body.data.map(row => row.status), ['unread', 'read']);
+    assert.deepEqual(body.data.map(row => row.is_read), [0, 1]);
+    assert.equal(body.data[0].created_at, '2026-12-23T15:05:00Z');
+    const read = await requestJson(router, '/contacts/1/read', { method: 'PUT' });
+    assert.equal(read.body.data.status, 'read');
+    assert.equal(read.body.data.read_at, '2026-12-23T15:25:00Z');
+    assert.equal(read.body.data.created_at, body.data[0].created_at);
+});
+
+test('로그의 타임스탬프에는 UTC를 표시하고 전체 필터 선택지는 별도로 조회한다', async () => {
+    const options = { users: ['테스터'], actions: ['admin_login'], resources: ['auth'] };
+    const router = loadAdminRoute(['routes', 'admin', 'logs.ts'], [{
+        segments: ['models', 'activity-logs.ts'],
+        moduleExports: {
+            findWithFilters: async () => [{ id: 1, created_at: '2026-12-23 15:05:00' }],
+            countWithFilters: async () => 1, getStats: async () => ({ total: 5 }),
+            getFilterOptions: async () => options
+        }
+    }]);
+    const { body } = await requestJson(router, '/logs');
+    assert.equal(body.data[0].created_at, '2026-12-23T15:05:00Z');
+    const stats = await requestJson(router, '/logs/stats?include_options=true');
+    assert.deepEqual(stats.body.data, { total: 5, ...options });
 });

@@ -78,7 +78,7 @@ const createProjectListFixture = ({ count = 4 } = {}) => {
                 const names = params.slice(start, start + skillFilter[1].split(',').length);
                 selected = selected.filter(row => relatedSkills(row.id).some(skill => names.includes(skill.name)));
             }
-            if (sql.includes('count(distinct p.id)')) return [{ total: selected.length }];
+            if (sql.includes('count(*)')) return [{ total: selected.length }];
             selected.sort((left, right) => right.is_featured - left.is_featured || left.display_order - right.display_order);
             if (sql.includes('limit ? offset ?')) selected = selected.slice(params.at(-1), params.at(-1) + params.at(-2));
             return selected.map(row => {

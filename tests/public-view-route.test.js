@@ -37,6 +37,7 @@ test('public project view increments only once for repeated client requests', as
     assert.equal(second.body.success, true);
     assert.equal(second.body.message, '조회수가 변경되지 않았습니다.');
     assert.deepEqual(increments, [10]);
+    assert.deepEqual(CacheUtils.invalidations, [['invalidateResources', 'projects']]);
 });
 
 test('public project view claims dedupe before increment completes', async () => {

@@ -17,6 +17,19 @@ const router: Router = express.Router();
  *     responses:
  *       '200':
  *         description: 내 계정의 2단계 인증 상태
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data]
+ *               properties:
+ *                 success: { type: boolean }
+ *                 data:
+ *                   type: object
+ *                   required: [enabled, remainingCodes]
+ *                   properties:
+ *                     enabled: { type: boolean }
+ *                     remainingCodes: { type: integer, minimum: 0 }
  *   post:
  *     summary: 내 2단계 인증 등록 준비, 취소, 활성화 또는 해제
  *     tags: [Admin - Auth]
@@ -35,6 +48,25 @@ const router: Router = express.Router();
  *     responses:
  *       '200':
  *         description: 등록 정보 또는 변경 결과. 복구 코드는 활성화 시 한 번만 제공
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data]
+ *               properties:
+ *                 success: { type: boolean }
+ *                 data:
+ *                   type: object
+ *                   oneOf:
+ *                     - required: [secret, qrCode]
+ *                     - required: [cancelled]
+ *                     - required: [enabled]
+ *                   properties:
+ *                     secret: { type: string }
+ *                     qrCode: { type: string }
+ *                     cancelled: { type: boolean }
+ *                     enabled: { type: boolean }
+ *                     codes: { type: array, items: { type: string } }
  *       '400':
  *         description: 비밀번호 또는 인증 정보 확인 필요
  */

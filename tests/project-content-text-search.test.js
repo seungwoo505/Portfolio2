@@ -21,8 +21,8 @@ const createSearchFixture = (t, useSqlite) => {
         t.after(() => database.close());
         database.exec(`
             CREATE TABLE projects (
-                id INTEGER PRIMARY KEY, title TEXT, description TEXT, short_description TEXT,
-                detailed_description TEXT, content TEXT, content_text TEXT, technologies TEXT,
+                id INTEGER PRIMARY KEY, title TEXT, description TEXT, excerpt TEXT, short_description TEXT,
+                detailed_description TEXT, content TEXT, content_html TEXT, content_text TEXT, technologies TEXT,
                 is_published INTEGER, is_featured INTEGER, created_at TEXT, display_order INTEGER
             );
             CREATE TABLE project_skills (project_id INTEGER, skill_id INTEGER);
@@ -50,7 +50,7 @@ const createSearchFixture = (t, useSqlite) => {
             return params.includes(1) ? [{ project_id: 1, image_url: '/uploads/project.png' }] : [];
         }
         if (!sql.includes('from projects p')) return [];
-        const fields = [...sql.matchAll(/p\.(\w+) like \?/g)].map(match => match[1]);
+        const fields = [...sql.matchAll(/p\.(\w+)(?: end)? like \?/g)].map(match => match[1]);
         let selected = rows.filter(row => {
             if (sql.includes('p.is_published = 1') && row.is_published !== 1) return false;
             if (sql.includes('p.is_published = 0') && row.is_published !== 0) return false;
@@ -58,7 +58,7 @@ const createSearchFixture = (t, useSqlite) => {
             if (searchOffset && row.is_featured !== params[0]) return false;
             return fields.some((field, index) => String(row[field] || '').includes(params[searchOffset + index].slice(1, -1)));
         });
-        if (sql.includes('count(distinct p.id)')) return [{ total: selected.length }];
+        if (sql.includes('count(*)')) return [{ total: selected.length }];
         selected = selected.slice(params.at(-1), params.at(-1) + params.at(-2));
         return selected.map(row => ({ ...row, tags: null,
             images: row.id === 1 ? '/uploads/project.png' : null

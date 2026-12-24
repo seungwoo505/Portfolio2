@@ -97,7 +97,7 @@ test('BlogPosts.getWithFilters normalizes array query values', async () => {
     const listQuery = fixture.operations.find((operation) => operation.sql.startsWith('pool:select bp.*'));
     assert.ok(listQuery);
     assert.equal(listQuery.sql.includes('order by bp.is_featured desc, bp.title asc'), true);
-    assert.deepEqual(listQuery.params, [1, 'backend', '%node%', '%node%', '%node%', '%node%', 10, 0]);
+    assert.deepEqual(listQuery.params, [1, 'backend', ...Array(5).fill('%node%'), 10, 0]);
 });
 test('글 업데이트 응답용 조회 실패는 쓰기와 같은 트랜잭션에서 발생한다', async () => {
     const fixture = createModelFixture(['models', 'blog-posts.ts'], { execute: async sql => {

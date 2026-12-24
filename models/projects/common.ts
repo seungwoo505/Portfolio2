@@ -42,7 +42,7 @@ const normalizeTagNames = (value) => (
     Array.isArray(value) ? toStringArray(value) : toCsvStringArray(value)
 );
 
-const mapProjectListItems = async (projects) => {
+const mapProjectListItems = async (projects, includeImages = true) => {
     if (projects.length === 0) return [];
 
     // 스킬명은 쉼표를 포함할 수 있으므로 문자열 집계 대신 관계 행을 한 번에 읽는다.
@@ -62,12 +62,12 @@ const mapProjectListItems = async (projects) => {
     }
 
     // URL에는 쉼표가 포함될 수 있어 집계 문자열 대신 원본 관계 행을 읽는다.
-    const images = await executeQuery(`
+    const images = includeImages ? await executeQuery(`
         SELECT project_id, image_url
         FROM project_images
         WHERE project_id IN (${placeholders})
         ORDER BY display_order ASC, id ASC
-    `, ids);
+    `, ids) : [];
     const imagesByProject = new Map();
     for (const image of images) {
         if (!imagesByProject.has(image.project_id)) imagesByProject.set(image.project_id, new Set());

@@ -1,3 +1,5 @@
+import { matchContentColumns } from '../../utils/sql-search';
+
 const {
     toBooleanOrNull,
     toChoice,
@@ -64,14 +66,12 @@ const appendBlogFilterConditions = (normalizedFilters) => {
     }
 
     if (normalizedFilters.search) {
-        const searchTerm = `%${normalizedFilters.search}%`;
-        whereConditions.push(`(
-            bp.title LIKE ? OR
-            bp.excerpt LIKE ? OR
-            bp.content LIKE ? OR
-            bp.meta_keywords LIKE ?
-        )`);
-        queryParams.push(searchTerm, searchTerm, searchTerm, searchTerm);
+        const { condition, params } = matchContentColumns([
+            'bp.title', 'bp.excerpt', 'bp.meta_description', 'bp.meta_keywords',
+            "COALESCE(NULLIF(TRIM(bp.content_text), ''), NULLIF(bp.content_html, ''), bp.content)"
+        ], normalizedFilters.search);
+        whereConditions.push(condition);
+        queryParams.push(...params);
     }
 
     return {

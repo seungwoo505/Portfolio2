@@ -2,6 +2,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadAdminRoute, requestJson } = require('./helpers/admin-route-loader');
 
+test('진행 중인 상태와 완료 여부가 모순된 생성·수정 요청을 거절한다', async () => {
+    const router = loadAdminRoute(['routes', 'admin', 'projects.ts'], [{
+        segments: ['models', 'projects.ts'],
+        moduleExports: { create: async () => ({ id: 1 }), getBySlug: async () => ({ id: 1 }), update: async () => ({ id: 1 }) }
+    }]);
+    for (const [method, path] of [['POST', '/projects'], ['PUT', '/projects/slug/example']]) {
+        for (const [status, is_ongoing] of [['completed', true], ['planned', 'true'], ['in_progress', 0]]) {
+            const body = { title: '프로젝트', description: '설명', status, is_ongoing };
+            const result = await requestJson(router, path, { method, body });
+            assert.equal(result.status, 400);
+        }
+    }
+});
+
 for (const field of ['content_text', 'excerpt', 'meta_description']) {
     test(`${field}만 수정할 때 기존 프로젝트 설명을 보존한다`, async () => {
         const existing = { id: 1, description: '기존 사용자 지정 설명' };

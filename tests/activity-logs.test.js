@@ -69,10 +69,13 @@ test('ActivityLogs.getStats keeps dashboard and log-list stats shapes', async ()
     const listStats = await fixture.ActivityLogs.getStats();
 
     assert.deepEqual(dashboardStats, { total_activities: 5 });
-    assert.equal(fixture.queries[0].sql.includes('date_sub(now(), interval ? day)'), true);
-    assert.deepEqual(fixture.queries[0].params, [7]);
+    assert.match(fixture.queries[0].sql, /created_at >= from_unixtime\(\?\) and created_at < from_unixtime\(\?\)/);
+    const [today, week, start, end] = fixture.queries[0].params;
+    assert.equal(end - start, 7 * 86400);
+    assert.equal(end - today, 86400);
+    assert.equal(week, start);
     assert.deepEqual(listStats, { total: 0 });
-    assert.deepEqual(fixture.queries[1].params, []);
+    assert.deepEqual(fixture.queries[1].params, [today, end]);
 });
 
 test('ActivityLogs.findWithFilters uses parsed offset when provided', async () => {
@@ -100,4 +103,35 @@ test('ActivityLogs.findWithFilters clamps direct pagination calls', async () => 
     const listQuery = fixture.queries.find((query) => query.sql.startsWith('select l.id'));
     assert.ok(listQuery);
     assert.deepEqual(listQuery.params, [10000, 0]);
+});
+
+test('활동 조회와 개수는 한국 자정 경계, 검색 문자와 보조 정렬을 공유한다', async () => {
+    const now = Date.parse('2026-02-28T15:05:00Z');
+    const epoch = day => Date.parse(day + 'T00:00:00+09:00') / 1000;
+    for (const [date_filter, from, to] of [
+        ['today', '2026-03-01', '2026-03-02'],
+        ['yesterday', '2026-02-28', '2026-03-01'],
+        ['week', '2026-02-23', '2026-03-02'],
+        ['month', '2026-03-01', '2026-03-02']
+    ]) {
+        const { ActivityLogs, queries } = loadActivityLogsFixture();
+        const filters = { now, date_filter, search: 'A%_!', limit: 20, offset: 40 };
+        await ActivityLogs.findWithFilters(filters);
+        await ActivityLogs.countWithFilters(filters);
+        const params = [...Array(4).fill('%A!%!_!!%'), epoch(from), epoch(to)];
+        assert.match(queries[0].sql, /order by l.created_at desc, l.id desc/);
+        for (const query of queries) {
+            assert.match(query.sql, /l.created_at >= from_unixtime\(\?\) and l.created_at < from_unixtime\(\?\)/);
+            assert.equal(query.sql.match(/like \? escape '!'/g).length, 4);
+        }
+        assert.deepEqual(queries[0].params, [...params, 20, 40]);
+        assert.deepEqual(queries[1].params, params);
+    }
+});
+
+test('활동 로그 CSV는 서버의 현지 시간대와 무관하게 한국 시간으로 기록한다', () => {
+    const { mapLogToCsvRow } = require('../routes/admin/logs/export');
+    for (const created_at of ['2026-12-23 15:05:00', '2026-12-23T15:05:00Z', '2026-12-24T00:05:00+09:00']) {
+        assert.equal(mapLogToCsvRow({ created_at }).at(-1), '2026-12-24 00:05:00');
+    }
 });

@@ -17,6 +17,18 @@ const router = express.Router();
  *     responses:
  *       '200':
  *         description: 최근 댓글 20개 및 다음 목록 커서
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, data, next]
+ *               properties:
+ *                 success: { type: boolean }
+ *                 next: { type: integer, nullable: true }
+ *                 data:
+ *                   type: array
+ *                   maxItems: 20
+ *                   items: { $ref: '#/components/schemas/AdminComment' }
  * /admin/comments/{id}:
  *   parameters:
  *     - { name: id, in: path, required: true, schema: { type: integer } }
@@ -36,6 +48,9 @@ const router = express.Router();
  *     responses:
  *       '200':
  *         description: 댓글 상태 변경 완료
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Success' }
  *   delete:
  *     summary: 댓글 영구 삭제
  *     tags: [Admin - Blog]
@@ -43,6 +58,9 @@ const router = express.Router();
  *     responses:
  *       '200':
  *         description: 댓글 삭제 완료
+ *         content:
+ *           application/json:
+ *             schema: { $ref: '#/components/schemas/Success' }
  */
 router.use('/comments', authenticateToken, requirePermission('blog.publish'), (_req, res, next) => {
     res.set('Cache-Control', 'no-store');

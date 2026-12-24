@@ -1,9 +1,15 @@
+import { matchContentColumns } from '../../utils/sql-search';
+
 const {
     toBooleanOrNull,
     toChoice,
     toStringArray,
     toStringValue
 } = require('./common');
+
+// HTML만 남은 구형 프로젝트도 검색 결과와 검색용 목록에 같은 본문을 제공한다.
+const searchContent = `CASE WHEN NULLIF(p.content, '') IS NULL AND NULLIF(TRIM(p.content_text), '') IS NULL
+    THEN COALESCE(NULLIF(p.content_html, ''), p.content) ELSE p.content END`;
 
 const normalizeProjectFilters = (filters: Record<string, any> = {}) => {
     const {
@@ -79,17 +85,12 @@ const appendProjectFilterConditions = (normalizedFilters) => {
     }
 
     if (normalizedFilters.search) {
-        const searchTerm = `%${normalizedFilters.search}%`;
-        whereConditions.push(`(
-            p.title LIKE ? OR
-            p.description LIKE ? OR
-            p.short_description LIKE ? OR
-            p.detailed_description LIKE ? OR
-            p.content LIKE ? OR
-            p.content_text LIKE ? OR
-            p.technologies LIKE ?
-        )`);
-        queryParams.push(searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, searchTerm, searchTerm);
+        const { condition, params } = matchContentColumns([
+            'p.title', 'p.description', 'p.excerpt', 'p.short_description',
+            'p.detailed_description', searchContent, 'p.content_text', 'p.technologies'
+        ], normalizedFilters.search);
+        whereConditions.push(condition);
+        queryParams.push(...params);
     }
 
     return {
@@ -109,6 +110,7 @@ const buildProjectOrderClause = ({ sort, order }) => {
 module.exports = {
     appendProjectFilterConditions,
     buildProjectOrderClause,
-    normalizeProjectFilters
+    normalizeProjectFilters,
+    searchContent
 };
 export {};

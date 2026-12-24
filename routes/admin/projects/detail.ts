@@ -351,7 +351,7 @@ const router: Router = express.Router();
  *                 description: 진행 중 여부
  *               status:
  *                 type: string
- *                 description: 예정 상태의 이전 표기 planning은 planned로 저장합니다.
+ *                 description: planning은 planned로 저장합니다. 상태와 진행 여부 중 하나만 제공해도 함께 반영하며 두 값이 모순되면 400을 반환합니다.
  *                 enum: [planned, planning, in_progress, completed]
  *               is_featured:
  *                 type: boolean

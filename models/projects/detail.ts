@@ -15,7 +15,7 @@ const getProjectRelations = async (id, query = executeQuery) => {
         query(`
             SELECT * FROM project_images
             WHERE project_id = ?
-            ORDER BY display_order ASC
+            ORDER BY display_order ASC, id ASC
         `, [id]),
         query(`
             SELECT t.* FROM tags t

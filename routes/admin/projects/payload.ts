@@ -17,13 +17,17 @@ const validateProjectFields = (body: ProjectPayload): string | null => {
     if (body.start_date && body.end_date && body.start_date > body.end_date) {
         return '종료일은 시작일보다 빠를 수 없습니다.';
     }
+    const flagError = normalizeFlags(body, ['is_published', 'is_featured', 'is_ongoing']);
+    if (flagError) return flagError;
+    if (body.status !== undefined && body.is_ongoing !== undefined && body.is_ongoing !== (body.status === 'in_progress')) {
+        return '진행 중 여부와 프로젝트 상태가 일치하지 않습니다.';
+    }
     return getTagNamesError(body.tags)
         || validateTextFields(body, {
             title: 200, thumbnail_image: 255, featured_image: 3000, demo_url: 500, project_url: 500, github_url: 500,
             description: 'text', excerpt: 'text', meta_description: 'text', meta_keywords: 'text',
             detailed_description: 'longtext', content: 'longtext', content_html: 'longtext', content_text: 'longtext'
         })
-        || normalizeFlags(body, ['is_published', 'is_featured', 'is_ongoing'])
         || normalizeDisplayOrder(body);
 };
 

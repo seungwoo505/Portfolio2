@@ -6,8 +6,21 @@ const {
 const {
     appendProjectFilterConditions,
     buildProjectOrderClause,
-    normalizeProjectFilters
+    normalizeProjectFilters,
+    searchContent
 } = require('./filters');
+
+const summaryColumns = `
+    p.id, p.title, p.slug, p.description, p.short_description, p.excerpt, p.meta_description,
+    p.thumbnail_image, p.featured_image, p.demo_url, p.github_url, p.technologies, p.start_date,
+    p.end_date, p.is_ongoing, p.status, p.is_featured, p.is_published, p.display_order,
+    p.view_count, p.meta_keywords, p.created_at, p.updated_at`;
+const needsPreview = "NULLIF(TRIM(p.excerpt), '') IS NULL AND NULLIF(TRIM(p.description), '') IS NULL";
+const listColumns = `${summaryColumns},
+    CASE WHEN ${needsPreview} THEN p.content_text END AS content_text,
+    CASE WHEN ${needsPreview} AND NULLIF(TRIM(p.content_text), '') IS NULL
+        THEN COALESCE(NULLIF(p.content_html, ''), NULLIF(p.content, ''), p.detailed_description) END AS content`;
+const searchColumns = `${summaryColumns}, ${searchContent} AS content, p.content_text, p.detailed_description`;
 
 module.exports = {
     /**
@@ -21,7 +34,7 @@ module.exports = {
         let query = `
             SELECT p.*
             FROM projects p
-            ORDER BY p.is_featured DESC, p.display_order ASC, p.created_at DESC
+            ORDER BY p.is_featured DESC, p.display_order ASC, p.created_at DESC, p.id DESC
         `;
 
         if (limit) {
@@ -38,13 +51,14 @@ module.exports = {
      * @param {Object} filters 필터 옵션
      * @returns {Promise<Array>} 필터링된 프로젝트 목록
      */
-    async getWithFilters(filters = {}) {
+    async getWithFilters(filters: Record<string, unknown> = {}) {
         const normalizedFilters = normalizeProjectFilters(filters);
         const { queryParams, whereClause } = appendProjectFilterConditions(normalizedFilters);
         const orderClause = buildProjectOrderClause(normalizedFilters);
+        const columns = filters.view === 'list' ? listColumns : filters.view === 'search' ? searchColumns : 'p.*';
 
         const query = `
-            SELECT p.*
+            SELECT ${columns}
             FROM projects p
             ${whereClause}
             ${orderClause}
@@ -54,7 +68,7 @@ module.exports = {
         queryParams.push(normalizedFilters.limit, normalizedFilters.offset);
         const projects = await executeQuery(query, queryParams);
 
-        return await mapProjectListItems(projects);
+        return await mapProjectListItems(projects, columns === 'p.*');
     },
 
     /**
@@ -67,12 +81,8 @@ module.exports = {
         const { queryParams, whereClause } = appendProjectFilterConditions(normalizedFilters);
 
         const query = `
-            SELECT COUNT(DISTINCT p.id) as total
+            SELECT COUNT(*) as total
             FROM projects p
-            LEFT JOIN project_skills ps ON p.id = ps.project_id
-            LEFT JOIN skills s ON ps.skill_id = s.id
-            LEFT JOIN tag_usage tu ON tu.content_type = 'project' AND tu.content_id = p.id
-            LEFT JOIN tags t ON t.id = tu.tag_id
             ${whereClause}
         `;
 
@@ -91,7 +101,7 @@ module.exports = {
             SELECT p.*
             FROM projects p
             WHERE p.is_featured = 1 AND p.is_published = 1
-            ORDER BY p.display_order ASC, p.created_at DESC
+            ORDER BY p.display_order ASC, p.created_at DESC, p.id DESC
             LIMIT ? OFFSET ?
         `;
 

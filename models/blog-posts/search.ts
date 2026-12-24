@@ -1,3 +1,5 @@
+import { containsPattern } from '../../utils/sql-search';
+
 const { executeQuery, mapBlogPostListItems } = require('./common');
 
 module.exports = {
@@ -16,16 +18,16 @@ module.exports = {
             LEFT JOIN tags t ON tu.tag_id = t.id
             WHERE bp.is_published = TRUE AND (
                 MATCH(bp.title, bp.content) AGAINST(? IN NATURAL LANGUAGE MODE) OR
-                bp.title LIKE ? OR
-                bp.content LIKE ? OR
-                t.name LIKE ?
+                bp.title LIKE ? ESCAPE '!' OR
+                bp.content LIKE ? ESCAPE '!' OR
+                t.name LIKE ? ESCAPE '!'
             )
             GROUP BY bp.id
-            ORDER BY relevance DESC, bp.published_at DESC
+            ORDER BY relevance DESC, bp.published_at DESC, bp.id DESC
             LIMIT ?
         `;
 
-        const searchTerm = `%${query}%`;
+        const searchTerm = containsPattern(query);
         const posts = await executeQuery(searchQuery, [query, query, searchTerm, searchTerm, searchTerm, limit]);
 
         return await mapBlogPostListItems(posts);
@@ -46,7 +48,7 @@ module.exports = {
             INNER JOIN tags t ON tu.tag_id = t.id
             WHERE t.slug = ? AND bp.is_published = TRUE
             GROUP BY bp.id
-            ORDER BY bp.published_at DESC
+            ORDER BY bp.published_at DESC, bp.id DESC
             LIMIT ? OFFSET ?
         `;
 

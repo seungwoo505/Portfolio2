@@ -1,3 +1,4 @@
+import { contactResponse } from './response';
 const express = require('express');
 const { logger, buildErrorLog } = require('../common');
 const ContactMessages = require('../../../models/contact-messages');
@@ -39,9 +40,7 @@ const router = express.Router();
  *                 message:
  *                   type: string
  *                 data:
- *                   type: object
- *                   properties: {}
- *                   additionalProperties: true
+ *                   $ref: '#/components/schemas/AdminContact'
  *       '400':
  *         description: 필수 값 누락 또는 유효하지 않은 입력
  *         content:
@@ -157,7 +156,7 @@ router.put('/contacts/:id/read',
             res.json({
                 success: true,
                 message: '메시지가 읽음 처리되었습니다.',
-                data: message
+                data: contactResponse(message)
             });
         } catch (error) {
             res.status(500).json({

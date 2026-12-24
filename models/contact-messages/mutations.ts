@@ -117,7 +117,7 @@ const createWithRateLimit = async (data, {
 
 const markAsRead = async (id) => executeTransaction(async (connection) => {
     const result = await executeConnectionQuery(connection,
-        'UPDATE contact_messages SET is_read = TRUE, read_at = NOW() WHERE id = ?', [id]);
+        'UPDATE contact_messages SET is_read = TRUE, read_at = NOW() WHERE id = ? AND (is_read = FALSE OR is_read IS NULL)', [id]);
     const message = await getById(id, connection);
     if (!message && result.affectedRows > 0) {
         throw new Error('읽음 처리한 메시지를 찾을 수 없습니다.');
@@ -133,7 +133,7 @@ const markAsReplied = async (id) => {
 const markMultipleAsRead = async (ids) => {
     if (!ids.length) return;
     const placeholders = ids.map(() => '?').join(',');
-    await executeQuery(`UPDATE contact_messages SET is_read = TRUE, read_at = NOW() WHERE id IN (${placeholders})`, ids);
+    await executeQuery(`UPDATE contact_messages SET is_read = TRUE, read_at = NOW() WHERE id IN (${placeholders}) AND (is_read = FALSE OR is_read IS NULL)`, ids);
 };
 
 const deleteMessage = async (id) => {

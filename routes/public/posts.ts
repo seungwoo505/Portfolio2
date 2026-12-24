@@ -33,7 +33,7 @@ router.use('/posts', preventContentCaching);
  *       - in: query
  *         name: view
  *         required: false
- *         description: list로 지정하면 검색용 텍스트를 유지하고 중복된 편집 원본을 생략합니다.
+ *         description: list로 지정하면 검색용 텍스트와 태그별 id, name, slug를 담은 tag_details를 반환하고 중복된 편집 원본을 생략합니다.
  *         schema:
  *           type: string
  *           enum: [list]
@@ -58,7 +58,7 @@ router.use('/posts', preventContentCaching);
  *       - in: query
  *         name: search
  *         required: false
- *         description: 제목, 요약, 본문, 메타 키워드 검색
+ *         description: 제목, 요약, 표시 본문, 메타 설명과 키워드에서 한글 초성 검색을 지원하며 %, _ 등의 기호는 문자 그대로 찾습니다.
  *         schema:
  *           type: string
  *       - in: query
@@ -178,6 +178,10 @@ router.use('/posts', preventContentCaching);
  *                             type: string
  *                             format: date-time
  *                             nullable: true
+ *                           tag_details:
+ *                             type: array
+ *                             description: view=list일 때의 태그 식별자와 경로
+ *                             items: { $ref: '#/components/schemas/PostTag' }
  *                           tags:
  *                             type: array
  *                             items:
@@ -231,6 +235,13 @@ router.use('/posts', preventContentCaching);
  *           pattern: ^[a-z0-9가-힣]+(?:-[a-z0-9가-힣]+)*$
  *         example: typescript
  *       - in: query
+ *         name: view
+ *         required: false
+ *         description: list로 지정하면 검색용 텍스트와 태그별 id, name, slug를 담은 tag_details를 반환하고 중복된 편집 원본을 생략합니다.
+ *         schema:
+ *           type: string
+ *           enum: [list]
+ *       - in: query
  *         name: page
  *         required: false
  *         description: 페이지 번호. 범위를 벗어난 정수는 1~10000으로 보정하고, 정수가 아니면 1을 사용합니다.
@@ -251,7 +262,7 @@ router.use('/posts', preventContentCaching);
  *       - in: query
  *         name: search
  *         required: false
- *         description: 제목, 요약, 본문, 메타 키워드 검색
+ *         description: 제목, 요약, 표시 본문, 메타 설명과 키워드에서 한글 초성 검색을 지원하며 %, _ 등의 기호는 문자 그대로 찾습니다.
  *         schema:
  *           type: string
  *       - in: query
@@ -361,6 +372,10 @@ router.use('/posts', preventContentCaching);
  *                             type: string
  *                             format: date-time
  *                             nullable: true
+ *                           tag_details:
+ *                             type: array
+ *                             description: view=list일 때의 태그 식별자와 경로
+ *                             items: { $ref: '#/components/schemas/PostTag' }
  *                           tags:
  *                             type: array
  *                             items:
@@ -690,7 +705,7 @@ router.get('/posts/tag/:tagSlug', async (req: Request, res: Response) => {
             loadTotal: () => BlogPosts.getCountWithFilters(filters)
         });
 
-        return sendSuccess(res, data.items.map(publicContentDates), {
+        return sendSuccess(res, data.items.map(item => publicContentDates(req.query.view === 'list' ? postListItem(item) : item)), {
             pagination: buildPaginationMeta(filters, data.total)
         });
     } catch (error) {

@@ -1,3 +1,4 @@
+import { contactResponse } from './response';
 const express = require('express');
 const { logger, buildErrorLog } = require('../common');
 const ContactMessages = require('../../../models/contact-messages');
@@ -40,6 +41,17 @@ const router = express.Router();
  *         description: true이면 읽지 않은 문의만, false 또는 생략하면 전체 문의를 반환합니다. boolean형 문자열도 허용합니다.
  *         schema:
  *           type: boolean
+ *       - in: query
+ *         name: status
+ *         description: 읽음 상태를 필터링합니다. 생략하면 기존 unread 매개변수를 따릅니다.
+ *         schema:
+ *           type: string
+ *           enum: [all, read, unread]
+ *       - in: query
+ *         name: search
+ *         description: 이름, 이메일, 제목, 메시지에서 검색어를 문자 그대로 찾습니다.
+ *         schema:
+ *           type: string
  *     responses:
  *       '200':
  *         description: 성공
@@ -57,9 +69,7 @@ const router = express.Router();
  *                     data:
  *                       type: array
  *                       items:
- *                         type: object
- *                         properties: {}
- *                         additionalProperties: true
+ *                         $ref: '#/components/schemas/AdminContact'
  *                 - type: object
  *                   properties:
  *                     pagination:
@@ -102,18 +112,23 @@ router.get('/contacts', authenticateToken, requirePermission('contacts.read'), a
                 message: 'unread 값은 boolean이어야 합니다.'
             });
         }
-        const unreadOnly = unreadFilter.value === true;
-
+        const { status } = req.query;
+        if (status !== undefined && !['all', 'read', 'unread'].includes(status)) {
+            return res.status(400).json({ success: false, message: '유효하지 않은 읽음 상태입니다.' });
+        }
+        const filters = {
+            unread: status === undefined ? (unreadFilter.value === true ? true : null)
+                : status === 'all' ? null : status === 'unread',
+            search: typeof req.query.search === 'string' ? req.query.search.trim() : ''
+        };
         const [messages, total] = await Promise.all([
-            unreadOnly
-                ? ContactMessages.getUnread(limit, offset)
-                : ContactMessages.getAll(limit, offset),
-            ContactMessages.countAll({ unread: unreadOnly ? true : null })
+            ContactMessages.getAll(limit, offset, filters),
+            ContactMessages.countAll(filters)
         ]);
 
         res.json({
             success: true,
-            data: messages,
+            data: messages.map(contactResponse),
             pagination: buildPaginationMeta({ page, limit }, total)
         });
     } catch (error) {

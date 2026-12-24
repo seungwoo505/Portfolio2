@@ -9,7 +9,7 @@ export function currentPublicationTime() {
 
 export function publicContentDates(row: Record<string, unknown>) {
     const item = { ...row };
-    for (const key of ['created_at', 'updated_at', 'published_at']) {
+    for (const key of ['created_at', 'updated_at', 'published_at', 'read_at']) {
         const value = item[key];
         if (typeof value !== 'string') continue;
         const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/.exec(value);

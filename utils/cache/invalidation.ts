@@ -37,7 +37,7 @@ module.exports = {
             deletedCount += this.delPattern(pattern);
         });
 
-        if (isShared() && normalizedResources.some(name => name === 'blog' || name === 'social_links')) {
+        if (isShared()) {
             return invalidateResponses(normalizedResources).then(() => deletedCount);
         }
         return deletedCount;

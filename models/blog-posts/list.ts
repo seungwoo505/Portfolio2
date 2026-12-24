@@ -10,6 +10,14 @@ const {
     normalizeBlogFilters
 } = require('./filters');
 
+const listColumns = `
+    bp.id, bp.uuid, bp.title, bp.slug, bp.excerpt, bp.content_text, bp.featured_image,
+    bp.is_published, bp.is_featured, bp.reading_time, bp.view_count, bp.meta_title,
+    bp.meta_description, bp.meta_keywords, bp.published_at, bp.created_at, bp.updated_at,
+    CASE WHEN NULLIF(TRIM(bp.content_text), '') IS NULL THEN bp.content_html END AS content_html,
+    CASE WHEN NULLIF(TRIM(bp.content_text), '') IS NULL AND NULLIF(bp.content_html, '') IS NULL
+        THEN bp.content END AS content`;
+
 module.exports = {
     /**
      * @description 블로그 글 목록을 캐시를 활용해 조회한다.
@@ -27,11 +35,8 @@ module.exports = {
             const query = `
                 SELECT bp.*
                 FROM blog_posts bp
-                LEFT JOIN tag_usage tu ON tu.content_type = 'blog_post' AND tu.content_id = bp.id
-                LEFT JOIN tags t ON tu.tag_id = t.id
                 ${whereClause}
-                GROUP BY bp.id
-                ORDER BY bp.is_featured DESC, bp.published_at DESC, bp.created_at DESC
+                ORDER BY bp.is_featured DESC, bp.published_at DESC, bp.created_at DESC, bp.id DESC
                 LIMIT ? OFFSET ?
             `;
 
@@ -45,18 +50,15 @@ module.exports = {
      * @param {Object} filters 필터 옵션
      * @returns {Promise<Array>} 필터링된 블로그 글 목록
      */
-    async getWithFilters(filters = {}) {
+    async getWithFilters(filters: Record<string, unknown> = {}) {
         const normalizedFilters = normalizeBlogFilters(filters);
         const { queryParams, whereClause } = appendBlogFilterConditions(normalizedFilters);
         const orderClause = buildBlogOrderClause(normalizedFilters);
 
         const query = `
-            SELECT bp.*
+            SELECT ${filters.view === 'list' ? listColumns : 'bp.*'}
             FROM blog_posts bp
-            LEFT JOIN tag_usage tu ON tu.content_type = 'blog_post' AND tu.content_id = bp.id
-            LEFT JOIN tags t ON tu.tag_id = t.id
             ${whereClause}
-            GROUP BY bp.id
             ${orderClause}
             LIMIT ? OFFSET ?
         `;
@@ -64,7 +66,7 @@ module.exports = {
         queryParams.push(normalizedFilters.limit, normalizedFilters.offset);
         const posts = await executeQuery(query, queryParams);
 
-        return await mapBlogPostListItems(posts);
+        return await mapBlogPostListItems(posts, filters.view === 'list');
     },
 
     /**
@@ -77,10 +79,8 @@ module.exports = {
         const { queryParams, whereClause } = appendBlogFilterConditions(normalizedFilters);
 
         const query = `
-            SELECT COUNT(DISTINCT bp.id) as total
+            SELECT COUNT(*) as total
             FROM blog_posts bp
-            LEFT JOIN tag_usage tu ON tu.content_type = 'blog_post' AND tu.content_id = bp.id
-            LEFT JOIN tags t ON tu.tag_id = t.id
             ${whereClause}
         `;
 
@@ -101,11 +101,8 @@ module.exports = {
             const posts = await executeQuery(`
                 SELECT bp.*
                 FROM blog_posts bp
-                LEFT JOIN tag_usage tu ON tu.content_type = 'blog_post' AND tu.content_id = bp.id
-                LEFT JOIN tags t ON tu.tag_id = t.id
                 WHERE bp.is_published = TRUE AND bp.is_featured = TRUE
-                GROUP BY bp.id
-                ORDER BY bp.published_at DESC
+                ORDER BY bp.published_at DESC, bp.id DESC
                 LIMIT ? OFFSET ?
             `, [limit, offset]);
 

@@ -2,6 +2,23 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createModelFixture, hasOperation } = require('./helpers/content-model-fixture');
 
+test('진행 여부와 상태 중 하나만 입력해도 생성과 수정이 같은 값을 저장한다', async () => {
+    for (const [data, status, ongoing] of [
+        [{ is_ongoing: true }, 'in_progress', true],
+        [{ status: 'in_progress' }, 'in_progress', true],
+        [{ status: 'planned' }, 'planned', false],
+        [{ status: 'completed' }, 'completed', false]
+    ]) {
+        const { model, operations } = createModelFixture(['models', 'projects.ts']);
+        await model.create({ title: '프로젝트', ...data });
+        const insert = operations.find(o => o.sql.startsWith('insert into projects'));
+        assert.deepEqual(insert.params.slice(16, 18), [ongoing, status]);
+        await model.update(1, data);
+        const update = operations.find(o => o.sql.startsWith('update projects set'));
+        assert.deepEqual(update.params, [ongoing, status, 1]);
+    }
+});
+
 test('프로젝트 목록과 개수 검색에 저장된 기본 설명을 포함한다', async () => {
     const fixture = createModelFixture(['models', 'projects.ts']);
     await fixture.model.getWithFilters({ search: '설명 검색' });
@@ -11,7 +28,7 @@ test('프로젝트 목록과 개수 검색에 저장된 기본 설명을 포함�
     assert.equal(queries.length, 2);
     for (const query of queries) {
         assert.match(query.sql, /p\.description like \?/);
-        assert.equal(query.params.filter(value => value === '%설명 검색%').length, 7);
+        assert.equal(query.params.filter(value => value === '%설명 검색%').length, 8);
         assert.equal((query.sql.match(/\?/g) || []).length, query.params.length);
     }
 });
@@ -95,7 +112,7 @@ test('Projects.getWithFilters normalizes array query values', async () => {
     const listQuery = fixture.operations.find((operation) => operation.sql.startsWith('pool:select p.*'));
     assert.ok(listQuery);
     assert.equal(listQuery.sql.includes('order by p.is_featured desc, p.title desc'), true);
-    assert.deepEqual(listQuery.params, [0, 'backend', 'Node.js', '%portfolio%', '%portfolio%', '%portfolio%', '%portfolio%', '%portfolio%', '%portfolio%', '%portfolio%', 10, 0]);
+    assert.deepEqual(listQuery.params, [0, 'backend', 'Node.js', ...Array(8).fill('%portfolio%'), 10, 0]);
 });
 
 test('Projects.update can explicitly clear demo_url through project_url', async () => {

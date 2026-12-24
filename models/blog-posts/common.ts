@@ -32,8 +32,8 @@ const mapBlogPostListItem = (post) => ({
     tags: post.tags || []
 });
 
-const mapBlogPostListItems = async (posts) => (
-    (await withContentTags(posts, 'blog_post', executeQuery)).map(mapBlogPostListItem)
+const mapBlogPostListItems = async (posts, includeDetails = false) => (
+    (await withContentTags(posts, 'blog_post', executeQuery, includeDetails)).map(mapBlogPostListItem)
 );
 
 const normalizeTagNames = (tagNames) => {

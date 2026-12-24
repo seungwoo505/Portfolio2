@@ -21,7 +21,7 @@ const router = express.Router();
  *     parameters:
  *       - in: query
  *         name: search
- *         description: 사용자명·액션·리소스 유형·상세 내용에서 검색
+ *         description: 사용자명·액션·리소스 유형·상세 내용에서 문자 그대로 검색
  *         schema:
  *           type: string
  *       - in: query
@@ -42,6 +42,7 @@ const router = express.Router();
  *           default: all
  *       - in: query
  *         name: date_filter
+ *         description: 한국 시간 기준 오늘, 어제, 오늘을 포함한 최근 7일, 이번 달 1일부터 오늘까지를 지원합니다.
  *         schema:
  *           type: string
  *           enum:
