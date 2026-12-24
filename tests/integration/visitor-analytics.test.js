@@ -39,8 +39,10 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         assert.deepEqual(rows, [{ page_url: '/old', ts: '1728000000', ip_address: null }]);
     });
 
-    await pool.query('CREATE TABLE projects (slug varchar(255), is_published boolean)');
-    await pool.query("INSERT INTO projects VALUES ('noonday', TRUE), ('hidden', FALSE)");
+    await pool.query('CREATE TABLE projects (slug varchar(255), is_published boolean, title varchar(255))');
+    await pool.query("INSERT INTO projects VALUES ('noonday', TRUE, '정오'), ('hidden', FALSE, '비공개 프로젝트'), ('sample', TRUE, '복원한 프로젝트')");
+    await pool.query('CREATE TABLE blog_posts LIKE projects');
+    await pool.query("INSERT INTO blog_posts VALUES ('example', TRUE, '블로그 예시'), ('hidden', FALSE, '비공개 글')");
     stubRootModule('db.ts', pool);
     stubRootModule('log.ts', createNoopLogger());
     stubRootModule(['models', 'admin-users.ts'], {
@@ -128,6 +130,36 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         assert.deepEqual((await read('?period=all')).selected, { visitors: 2, views: 4 });
         assert.deepEqual((await read('?period=yesterday')).selected, { visitors: 0, views: 0 });
     });
+    await t.test('IP 상세는 최고 관리자만 조회하며 IP 대신 목록의 기록 번호를 사용한다', async () => {
+        const endpoint = '/ips/pages?period=all&recordId=';
+        assert.equal((await get(endpoint + '1', '')).status, 401);
+        assert.equal((await get(endpoint + '1')).status, 403);
+        for (const value of ['', '0', '-1', '1.2', '2147483648', '1&recordId=2', '1&order=random', '1&page=0', '1&dataset=both']) {
+            assert.equal((await get(endpoint + value, 'super_admin')).status, 400, value);
+        }
+        const { rows } = await read('/ips?period=all', 'super_admin');
+        const [kr, us] = rows;
+        assert.ok(Number.isInteger(kr.recordId) && kr.recordId !== us.recordId);
+        const detail = await read(endpoint + kr.recordId, 'super_admin');
+        assert.equal(detail.dataset, 'live');
+        assert.equal(detail.order, 'pages');
+        assert.equal(detail.rows.length, 3);
+        assert.deepEqual(detail.rows.find(r => r.path === '/projects/noonday'), {
+            path: '/projects/noonday', title: '정오', available: true, count: 1, at: '2024-12-31T14:59:59.000Z'
+        });
+        assert.ok(!JSON.stringify(detail).includes(ip) && !JSON.stringify(detail).includes(visitorId));
+        const ordered = await read(endpoint + kr.recordId + '&order=timeline', 'super_admin');
+        assert.deepEqual(ordered.rows.map(r => [r.position, r.path]), [[1, '/'], [2, '/projects/noonday'], [3, '/about']]);
+        assert.equal(ordered.rows.at(-1).at, '2024-12-31T15:00:00.000Z');
+        const ipv6 = await read(endpoint + us.recordId, 'super_admin');
+        assert.deepEqual(ipv6.rows.map(r => r.path), ['/']);
+        assert.deepEqual((await read(endpoint + kr.recordId + '&country=US', 'super_admin')).rows, []);
+        assert.deepEqual((await read('/ips/pages?recordId=' + kr.recordId + '&dataset=legacy', 'super_admin')).rows, []);
+        const day = '/ips/pages?recordId=' + kr.recordId + '&period=custom&from=2025-01-01&to=2025-01-01';
+        assert.deepEqual((await read(day, 'super_admin')).rows.map(r => r.path), ['/about']);
+        await pool.query("UPDATE visitor_stats SET ip_expires_at = UTC_TIMESTAMP() WHERE page_url='/about'");
+        assert.deepEqual((await read(endpoint + kr.recordId, 'super_admin')).rows, []);
+    });
     await t.test('30일 만료 시 조회에서 즉시 숨기고 IP만 실제로 지운다', async () => {
         await pool.query("UPDATE visitor_stats SET ip_expires_at = UTC_TIMESTAMP() WHERE country = 'KR'");
         const before = await read('/ips?period=all', 'super_admin');
@@ -199,9 +231,20 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         assert.equal((await read('/ips?period=all', 'super_admin')).rows.length, 1);
         await pool.query('UPDATE visitor_stats SET ip_expires_at = UTC_TIMESTAMP() + INTERVAL 1 DAY WHERE legacy_request_id IS NOT NULL');
         const ips = await read('/ips' + range, 'super_admin');
-        assert.deepEqual(ips.rows, [{ ip, country: 'KR', requests: 1, lastSeen: '2026-12-22T15:00:00.000Z' }]);
+        const { recordId } = ips.rows[0];
+        assert.ok(Number.isInteger(recordId));
+        assert.deepEqual(ips.rows, [{ recordId, ip, country: 'KR', requests: 1, lastSeen: '2026-12-22T15:00:00.000Z' }]);
+        const day = await read('/ips/pages' + range + '&recordId=' + recordId, 'super_admin');
+        assert.deepEqual(day.rows, [{ path: '/projects/sample', title: '복원한 프로젝트', available: true, count: 1, at: '2026-12-22T15:00:00.000Z' }]);
+        const all = await read('/ips?dataset=legacy', 'super_admin');
+        const url = '/ips/pages?dataset=legacy&recordId=' + all.rows.find(row => row.country === 'KR').recordId;
+        const timeline = await read(url + '&order=timeline', 'super_admin');
+        assert.deepEqual(timeline.rows.map(r => [r.position, r.title]), [[1, '블로그 예시'], [2, '복원한 프로젝트']]);
+        assert.deepEqual((await read(url.replace('legacy', 'live') + '&period=all', 'super_admin')).rows, []);
+        assert.equal((await get(url)).status, 403);
         await pool.query('UPDATE visitor_stats SET ip_expires_at = UTC_TIMESTAMP() WHERE legacy_request_id IS NOT NULL');
         assert.equal((await read('/ips?dataset=legacy', 'super_admin')).rows.length, 0);
+        assert.deepEqual((await read(url, 'super_admin')).rows, []);
         await require('../../models/visitor-stats').purgeExpiredIps();
         const retry = await pool.getConnection();
         try {
@@ -238,5 +281,38 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
             await connection.query('SET timestamp = DEFAULT');
             connection.release();
         }
+    });
+    await t.test('같은 IP라도 국가와 만료 시각을 구분하고 비공개 제목을 숨기며 시간순 20건씩 조회한다', async () => {
+        async function add(path, country = 'KR', valid = true) {
+            await pool.execute(`INSERT INTO visitor_stats
+                (page_url, country, ip_address, ip_expires_at, event_id, visitor_id, created_at)
+                VALUES (?, ?, INET6_ATON('192.0.2.20'), UTC_TIMESTAMP() + INTERVAL ? SECOND, UNHEX(REPLACE(UUID(), '-', '')), UNHEX(REPLACE(UUID(), '-', '')), FROM_UNIXTIME(1735657200))`,
+            [path, country, valid ? 3600 : -1]);
+        }
+        for (let i = 0; i < 21; i++) await add('/blog/example');
+        await add('/projects/hidden');
+        await add('/blog/missing');
+        await add('/contact', 'US');
+        await add('/blog/hidden', 'KR', false);
+        await add('/about');
+        const ips = await read('/ips?period=all', 'super_admin');
+        const entry = ips.rows.find(row => row.ip === '192.0.2.20' && row.country === 'KR');
+        assert.equal(entry.views, 24);
+        const url = '/ips/pages?period=all&recordId=' + entry.recordId;
+        await add('/blog/example');
+        const pages = await read(url, 'super_admin');
+        assert.deepEqual(pages.rows.map(r => [r.path, r.count, r.available]), [
+            ['/blog/example', 21, true], ['/about', 1, true], ['/blog/missing', 1, false], ['/projects/hidden', 1, false]
+        ]);
+        assert.ok(!JSON.stringify(pages).includes('비공개 프로젝트'));
+        assert.ok(pages.rows.filter(r => !r.available).every(r => r.title === null));
+        const first = await read(url + '&order=timeline', 'super_admin');
+        const next = await read(url + '&order=timeline&page=2', 'super_admin');
+        assert.equal(first.hasNext, true);
+        assert.equal(first.rows.length, 20);
+        assert.equal(next.hasNext, false);
+        assert.deepEqual(next.rows.map(r => [r.position, r.path]), [
+            [21, '/blog/example'], [22, '/projects/hidden'], [23, '/blog/missing'], [24, '/about']
+        ]);
     });
 });

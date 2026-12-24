@@ -1,6 +1,6 @@
 import type { PoolConnection } from 'mysql2/promise';
 import type { AnalyticsFilter, Visit } from '../utils/visitor-analytics';
-import { historyWindow } from '../utils/visitor-analytics';
+import { historyWindow, pagePath } from '../utils/visitor-analytics';
 
 const { executeQuery, executeConnectionQuery, executeTransaction } = require('./db-utils');
 
@@ -107,22 +107,77 @@ export async function getAnalytics(filter: AnalyticsFilter) {
     });
 }
 
-export async function getVisitorIps(filter: AnalyticsFilter, page: number) {
+const ipPageSize = 20;
+
+function retainedVisits(filter: AnalyticsFilter) {
     const { where, params } = whereVisits(filter);
+    return { where: `${where} AND ip_expires_at > UTC_TIMESTAMP() AND ip_address IS NOT NULL`, params };
+}
+
+export async function getVisitorIps(filter: AnalyticsFilter, page: number) {
+    const { where, params } = retainedVisits(filter);
     const legacy = filter.dataset === 'legacy';
-    const limit = 20;
     const rows = await executeQuery(`
-        SELECT INET6_NTOA(ip_address) AS ip, country, ${legacy ? 'COUNT(*) AS views' : liveSql}, UNIX_TIMESTAMP(MAX(created_at)) AS last_seen
-        FROM visitor_stats WHERE ${where} AND ip_expires_at > UTC_TIMESTAMP() AND ip_address IS NOT NULL
+        SELECT MAX(id) AS record_id, INET6_NTOA(ip_address) AS ip, country,
+               ${legacy ? 'COUNT(*) AS views' : liveSql}, UNIX_TIMESTAMP(MAX(created_at)) AS last_seen
+        FROM visitor_stats WHERE ${where}
         GROUP BY ip_address, country
         ORDER BY views DESC, last_seen DESC, ip_address, country
         LIMIT ? OFFSET ?
-    `, [...params, limit + 1, (page - 1) * limit]);
+    `, [...params, ipPageSize + 1, (page - 1) * ipPageSize]);
     return {
-        dataset: filter.dataset, page, hasNext: rows.length > limit,
-        rows: rows.slice(0, limit).map((row: CountRow & { ip: string; country: string; last_seen: string }) => ({
-            ip: row.ip, country: row.country, ...(legacy ? { requests: Number(row.views) } : liveCounts(row)),
+        dataset: filter.dataset, page, hasNext: rows.length > ipPageSize,
+        rows: rows.slice(0, ipPageSize).map((row: CountRow & { record_id: number; ip: string; country: string; last_seen: string }) => ({
+            recordId: Number(row.record_id), ip: row.ip, country: row.country, ...(legacy ? { requests: Number(row.views) } : liveCounts(row)),
             lastSeen: new Date(Number(row.last_seen) * 1000).toISOString()
         }))
     };
+}
+
+async function publishedTitles(connection: PoolConnection, paths: string[]) {
+    const titles = new Map<string, string>();
+    for (const [prefix, table] of [['/blog/', 'blog_posts'], ['/projects/', 'projects']]) {
+        const slugs = [...new Set(paths.filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length)))];
+        if (!slugs.length) continue;
+        const rows = await executeConnectionQuery(connection, `
+            SELECT slug, title FROM ${table}
+            WHERE is_published = TRUE AND slug IN (${slugs.map(() => '?').join(',')})
+        `, slugs);
+        for (const row of rows) titles.set(prefix + row.slug, row.title);
+    }
+    return titles;
+}
+
+export async function getVisitorPages(filter: AnalyticsFilter, recordId: number, order: 'pages' | 'timeline', page: number) {
+    const { where, params } = retainedVisits(filter);
+    const offset = (page - 1) * ipPageSize;
+    const timeline = order === 'timeline';
+    return executeTransaction(async (connection: PoolConnection) => {
+        // 목록을 연 뒤 추가된 행은 제외하고, 기준 행과 상세 행 모두에 같은 기간과 IP 만료 조건을 적용한다.
+        const rows: { page_url: string; ts: string; hits?: string }[] = await executeConnectionQuery(connection, `
+            SELECT page_url, ${timeline ? 'UNIX_TIMESTAMP(created_at) AS ts' : 'UNIX_TIMESTAMP(MAX(created_at)) AS ts, COUNT(*) AS hits'}
+            FROM visitor_stats
+            WHERE ${where} AND id <= ? AND (ip_address, country) = (
+                SELECT ip_address, country FROM visitor_stats WHERE id = ? AND ${where}
+            )
+            ${timeline ? 'ORDER BY created_at, id' : 'GROUP BY page_url ORDER BY hits DESC, ts DESC, page_url'}
+            LIMIT ? OFFSET ?
+        `, [...params, recordId, recordId, ...params, ipPageSize + 1, offset]);
+        const items = rows.slice(0, ipPageSize);
+        const paths = items.map(row => pagePath(row.page_url) ?? '');
+        const titles = await publishedTitles(connection, paths);
+        return {
+            dataset: filter.dataset, order, page, hasNext: rows.length > ipPageSize,
+            rows: items.map((row, index) => {
+                const path = paths[index];
+                const title = titles.get(path) ?? null;
+                const detail = path.startsWith('/blog/') || path.startsWith('/projects/');
+                return {
+                    path, title, available: Boolean(path) && (!detail || title !== null),
+                    at: new Date(Number(row.ts) * 1000).toISOString(),
+                    ...(timeline ? { position: offset + index + 1 } : { count: Number(row.hits) })
+                };
+            })
+        };
+    });
 }
