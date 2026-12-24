@@ -7,6 +7,10 @@ function fixture(t, blog) {
     const db = new DatabaseSync(':memory:');
     t.after(() => db.close());
     db.function('regexp', (pattern, value) => Number(value != null && new RegExp(pattern, 'iu').test(value)));
+    db.function('regexp_replace', (value, pattern, replacement) => {
+        const source = pattern.replace('(?is)', '').replaceAll('[:space:]', '\\s');
+        return value?.replace(new RegExp(source, 'gis'), replacement) ?? null;
+    });
     db.exec('CREATE TABLE tags (id INTEGER, name TEXT, slug TEXT, type TEXT);' +
         'CREATE TABLE tag_usage (tag_id INTEGER, content_type TEXT, content_id INTEGER);' +
         'CREATE TABLE project_skills (project_id INTEGER, skill_id INTEGER);' +
@@ -32,7 +36,7 @@ function fixture(t, blog) {
     const { model, operations } = createModelFixture(['models', blog ? 'blog-posts.ts' : 'projects.ts'], {
         execute: async (sql, params) => db.prepare(sql).all(...params).map(row => ({ ...row }))
     });
-    return { model, operations };
+    return { model, operations, insert };
 }
 
 for (const blog of [true, false]) {
@@ -68,6 +72,30 @@ test('블로그 검색은 표시 텍스트가 있으면 숨은 원문을 검색�
     const { model } = fixture(t, true);
     assert.equal(await model.getCountWithFilters({ search: '예전원문' }), 0);
     assert.equal(await model.getCountWithFilters({ search: '기존글' }), 1);
+});
+
+test('이전 형식 글의 문단 경계는 화면처럼 공백 하나로 검색하고 표시 텍스트는 유지한다', async t => {
+    const { model, insert } = fixture(t, true);
+    insert.run(6, '줄바꿈', null, '발동된 상황\r\n\n해결 방법', null, null, null, 1);
+    insert.run(7, '공백', null, '상황\n\n해결', '상황  해결', null, null, 1);
+    insert.run(8, '미발행', null, '상황\n\n해결', null, null, null, 0);
+    for (const [search, want] of [['상황 해결', [6]], ['ㅅㅎ 해결', [6]], ['상황  해결', [7]]]) {
+        const rows = await model.getWithFilters({ search, view: 'list' });
+        assert.deepEqual(rows.map(row => row.id), want, search);
+        assert.equal(await model.getCountWithFilters({ search }), want.length, search);
+    }
+});
+
+test('이전 HTML의 속성과 숨은 내용은 제외하고 문단과 인라인 태그는 화면의 문구로 검색한다', async t => {
+    const { model, insert } = fixture(t, true);
+    const html = '<p class="hidden-class">상<strong>황</strong></p><p>해결 &amp; 확인</p>' +
+        '<!-- 비고 --><script>내부코드</script><style>스타일</style>';
+    insert.run(6, '구형 글', null, '원문', null, null, html, 1);
+    for (const [search, count] of [['상황 해결', 1], ['해결 & 확인', 1], ['hidden-class', 0],
+        ['비고', 0], ['내부코드', 0], ['스타일', 0], ['원문', 0]]) {
+        assert.equal((await model.getWithFilters({ search })).length, count, search);
+        assert.equal(await model.getCountWithFilters({ search }), count, search);
+    }
 });
 
 test('프로젝트 검색용 응답은 설명이 있는 항목의 본문도 읽되 갤러리와 편집 JSON을 제외한다', async t => {

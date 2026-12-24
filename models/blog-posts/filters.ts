@@ -7,6 +7,17 @@ const {
     toStringValue
 } = require('./common');
 
+// content_text가 없는 예전 글에서만 웹의 문단 구분과 인라인 태그 처리 방식을 적용한다.
+const legacyBody = "COALESCE(NULLIF(bp.content_html, ''), bp.content)";
+const visibleBody = `REGEXP_REPLACE(${legacyBody},
+    '(?is)<!--.*?-->|<script([[:space:]][^>]*)?>.*?</script>|<style([[:space:]][^>]*)?>.*?</style>', '')`;
+const paragraphs = `REGEXP_REPLACE(${visibleBody}, '</?(br|p|div|li|h[1-6]|tr|td)([[:space:]/][^>]*)?>', ' ')`;
+const plainBody = `REGEXP_REPLACE(${paragraphs}, '</?[a-z][^>]*>', '')`;
+const decodedBody = Object.entries({ nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "''", amp: '&' })
+    .reduce((sql, [name, value]) => `REPLACE(${sql}, '&${name};', '${value}')`, plainBody);
+const searchBody = `COALESCE(NULLIF(TRIM(bp.content_text), ''),
+    REGEXP_REPLACE(${decodedBody}, '[[:space:]]+', ' '))`;
+
 const normalizeBlogFilters = (filters: Record<string, any> = {}) => {
     const {
         limit = 10,
@@ -68,7 +79,7 @@ const appendBlogFilterConditions = (normalizedFilters) => {
     if (normalizedFilters.search) {
         const { condition, params } = matchContentColumns([
             'bp.title', 'bp.excerpt', 'bp.meta_description', 'bp.meta_keywords',
-            "COALESCE(NULLIF(TRIM(bp.content_text), ''), NULLIF(bp.content_html, ''), bp.content)"
+            searchBody
         ], normalizedFilters.search);
         whereConditions.push(condition);
         queryParams.push(...params);
