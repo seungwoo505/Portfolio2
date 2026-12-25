@@ -4,7 +4,7 @@ const logger = require('../../../log');
 const { CacheUtils, cacheKey, hashCachePart } = require('./cache');
 const { PUBLIC_VIEW_DEDUPE_TTL_SECONDS } = require('./config');
 
-type ViewTarget = { id: number; view_count: number };
+type ViewTarget = { id: number; slug: string; view_count: number };
 type ViewResult = { counted: boolean; view_count: number | null };
 
 type IncrementViewOptions = {
@@ -13,7 +13,7 @@ type IncrementViewOptions = {
     req: Request;
     loadTarget: () => Promise<ViewTarget | null>;
     increment: (id: number) => Promise<boolean>;
-    invalidate?: () => unknown;
+    invalidate?: (canonicalSlug: string) => unknown;
 };
 
 const getClientFingerprint = (req: Request): string => hashCachePart([
@@ -32,7 +32,8 @@ const incrementViewOnce = async ({ resourceType, slug, req, loadTarget, incremen
     const target = await loadTarget();
     if (!target) return null;
 
-    const dedupeKey = getViewDedupeKey(resourceType, slug, req);
+    const canonicalSlug = target.slug || slug;
+    const dedupeKey = getViewDedupeKey(resourceType, canonicalSlug, req);
     const token = await CacheUtils.claim(dedupeKey, PUBLIC_VIEW_DEDUPE_TTL_SECONDS);
     if (!token) {
         return { counted: false, view_count: target.view_count };
@@ -48,7 +49,7 @@ const incrementViewOnce = async ({ resourceType, slug, req, loadTarget, incremen
 
     if (counted) {
         try {
-            await invalidate?.();
+            await invalidate?.(canonicalSlug);
         } catch (error) {
             logger.error('조회수 캐시 무효화 실패', {
                 requestId: req.requestId,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { CACHE_EDITING, CACHE_REVISION, PREFIX, digest, sharedClient } from '../redis-cache/shared';
 
 const logger = require('../../log');
@@ -26,12 +27,27 @@ export async function responseKey(key: string): Promise<string | null> {
     }
 }
 
+export async function invalidateViewResponses(group: 'blog' | 'projects', slug: string) {
+    const client = await sharedClient();
+    const prefix = CACHE_REVISION + ':' + group;
+    // 목록은 이전 웹 배포본과도 버전을 공유한다. 상세 버전은 60초짜리 본문보다 오래 보존한다.
+    await client.multi().incr(prefix)
+        .set(prefix + ':detail:' + digest(slug), randomUUID(), { EX: 120 })
+        .exec();
+}
+
 export async function invalidateResponses(resources: string[]) {
     const targets = ['blog', 'projects', 'social_links'].filter(group => resources.includes(group));
     if (!targets.length) return;
     try {
         const client = await sharedClient();
-        await Promise.all(targets.map(group => client.incr(CACHE_REVISION + ':' + group)));
+        const updates = client.multi();
+        for (const group of targets) {
+            const prefix = CACHE_REVISION + ':' + group;
+            updates.incr(prefix);
+            if (group !== 'social_links') updates.incr(prefix + ':details');
+        }
+        await updates.exec();
     } catch {
         logger.warn('공유 응답 캐시 무효화 실패', { targets });
     }

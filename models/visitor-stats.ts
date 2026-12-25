@@ -66,11 +66,25 @@ export async function getAnalytics(filter: AnalyticsFilter) {
     const counts = legacy ? historyCounts : liveCounts;
     return executeTransaction(async (connection: PoolConnection) => {
         const query = (sql: string, params: (string | number)[]) => executeConnectionQuery(connection, sql, params);
-        const { where, params } = whereVisits(filter);
-        const [selected] = await query(`SELECT ${countSql} FROM visitor_stats WHERE ${where}`, params);
+        const range = whereVisits(filter, false);
+        // 국가가 NULL인 실제 행은 '0'으로 구분해 ROLLUP의 합계 행과 섞이지 않게 한다.
+        const rows: (CountRow & { bucket: string | null })[] = await query(country ? `
+            SELECT country AS bucket, ${countSql} FROM visitor_stats
+            WHERE ${range.where} GROUP BY bucket ORDER BY views DESC, bucket
+        ` : `
+            SELECT * FROM (
+                SELECT COALESCE(CONCAT('1', country), '0') AS bucket, ${countSql}
+                FROM visitor_stats WHERE ${range.where} GROUP BY bucket WITH ROLLUP
+            ) AS totals ORDER BY views DESC, bucket
+        `, range.params);
+        const selected = rows.find(row => country ? row.bucket?.toUpperCase() === country : row.bucket === null);
+        const countries = rows.filter(row => country || row.bucket !== null).map(row => ({
+            key: country ? row.bucket : row.bucket === '0' ? null : row.bucket?.slice(1),
+            ...counts(row)
+        }));
 
-        async function group(column: 'page_url' | 'source' | 'device' | 'country' | typeof daySql) {
-            const { where, params } = whereVisits(filter, column !== 'country');
+        async function group(column: 'page_url' | 'source' | 'device' | typeof daySql) {
+            const { where, params } = whereVisits(filter);
             const rows = await query(`
                 SELECT ${column} AS bucket, ${countSql} FROM visitor_stats
                 WHERE ${where} GROUP BY bucket ORDER BY ${column === daySql ? '' : 'views DESC, '}bucket
@@ -85,9 +99,9 @@ export async function getAnalytics(filter: AnalyticsFilter) {
 
         const report = {
             dataset, from, to, country, window: historyWindow,
-            selected: counts(selected),
+            selected: counts(selected ?? { views: 0, visitors: 0 }),
             daily: await group(daySql),
-            countries: await group('country'),
+            countries,
             pages: await group('page_url')
         };
         if (legacy) return report;

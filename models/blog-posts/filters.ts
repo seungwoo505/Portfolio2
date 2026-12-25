@@ -35,6 +35,8 @@ const normalizeBlogFilters = (filters: Record<string, any> = {}) => {
         limit,
         offset,
         publishedOnly: published_only,
+        projection: filters.projection,
+        cardFilters: filters.cardFilters || [],
         search: toStringValue(search).trim(),
         tags: toStringArray(tags),
         featured: toBooleanOrNull(featured),
@@ -62,18 +64,19 @@ const appendBlogFilterConditions = (normalizedFilters) => {
         queryParams.push(featured ? 1 : 0);
     }
 
-    if (normalizedFilters.tags.length > 0) {
-        const tagPlaceholders = normalizedFilters.tags.map(() => '?').join(',');
+    for (const tags of [normalizedFilters.tags, normalizedFilters.cardFilters]) {
+        if (!tags.length) continue;
+        const tagPlaceholders = tags.map(() => '?').join(',');
         whereConditions.push(`
             bp.id IN (
                 SELECT tu.content_id
                 FROM tag_usage tu
                 INNER JOIN tags t ON tu.tag_id = t.id
                 WHERE tu.content_type = 'blog_post'
-                AND t.slug IN (${tagPlaceholders})
+                AND ${tags === normalizedFilters.cardFilters ? 'BINARY ' : ''}t.slug IN (${tagPlaceholders})
             )
         `);
-        queryParams.push(...normalizedFilters.tags);
+        queryParams.push(...tags);
     }
 
     if (normalizedFilters.search) {
@@ -91,9 +94,16 @@ const appendBlogFilterConditions = (normalizedFilters) => {
     };
 };
 
-const buildBlogOrderClause = ({ sort, order }) => (
-    `ORDER BY bp.is_featured DESC, bp.${sort} ${order.toUpperCase()}, bp.id DESC`
-);
+const buildBlogOrderClause = ({ sort, order, projection }) => {
+    if (projection === 'cards' || projection === 'body') {
+        const date = 'bp.public_sort_time DESC';
+        const tie = 'bp.is_featured DESC, bp.id DESC';
+        if (sort === 'published_at') return `ORDER BY ${date}, ${tie}`;
+        const primary = sort === 'title' ? '' : `COALESCE(bp.${sort}, 0) DESC, `;
+        return `ORDER BY ${primary}bp.is_featured DESC, ${date}, bp.id DESC`;
+    }
+    return `ORDER BY bp.is_featured DESC, bp.${sort} ${order.toUpperCase()}, bp.id DESC`;
+};
 
 module.exports = {
     appendBlogFilterConditions,

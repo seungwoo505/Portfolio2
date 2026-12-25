@@ -116,6 +116,20 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         assert.deepEqual(ips.rows.map(row => [row.ip, row.country, row.views, row.visitors]),
             [[ip, 'KR', 3, 1], ['2001:4860:4860::8888', 'US', 1, 1]]);
     });
+    await t.test('국가가 비어 있어도 기간 전체 순방문자와 미확인 국가를 구분한다', async () => {
+        await pool.query("UPDATE visitor_stats SET country = NULL WHERE page_url = '/about'");
+        try {
+            const stats = await read('?period=all');
+            assert.deepEqual(stats.selected, { views: 4, visitors: 2 });
+            assert.deepEqual(stats.countries.find(item => item.key === null), { key: null, views: 1, visitors: 1 });
+            const kr = await read('?period=all&country=KR');
+            assert.deepEqual(kr.countries, stats.countries);
+            assert.deepEqual(kr.selected, { views: 2, visitors: 1 });
+            assert.deepEqual((await read('?period=all&country=FR')).selected, { views: 0, visitors: 0 });
+        } finally {
+            await pool.query("UPDATE visitor_stats SET country = 'KR' WHERE page_url = '/about'");
+        }
+    });
     await t.test('같은 사람이 두 날짜에 방문하면 매일 한 명, 전체는 한 명이고 국가 필터를 함께 적용한다', async () => {
         await pool.query("UPDATE visitor_stats SET created_at = FROM_UNIXTIME(1735657199) WHERE event_id IS NOT NULL");
         await pool.query("UPDATE visitor_stats SET created_at = FROM_UNIXTIME(1735657200) WHERE page_url = '/about'");

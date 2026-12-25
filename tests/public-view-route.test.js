@@ -37,7 +37,7 @@ test('public project view increments only once for repeated client requests', as
     assert.equal(second.body.success, true);
     assert.equal(second.body.message, '조회수가 변경되지 않았습니다.');
     assert.deepEqual(increments, [10]);
-    assert.deepEqual(CacheUtils.invalidations, [['invalidateResources', 'projects']]);
+    assert.deepEqual(CacheUtils.invalidations, [['invalidateView', 'projects', 'project-a']]);
 });
 
 test('public project view claims dedupe before increment completes', async () => {
@@ -114,7 +114,7 @@ test('public post view increments only once for repeated client requests', async
     assert.equal(second.body.message, '조회수가 변경되지 않았습니다.');
     assert.deepEqual(increments, [20]);
     assert.deepEqual(CacheUtils.invalidations, [
-        ['invalidateResources', 'blog']
+        ['invalidateView', 'blog', 'post-a']
     ]);
 });
 
@@ -193,7 +193,7 @@ test('public post view can retry a failed write or a write that changed no rows'
     row = { id: 20, view_count: 8 };
     assert.deepEqual((await submit()).body.data, { counted: true, view_count: 9 });
     assert.deepEqual((await submit()).body.data, { counted: false, view_count: 9 });
-    assert.deepEqual(CacheUtils.invalidations, [['invalidateResources', 'blog']]);
+    assert.deepEqual(CacheUtils.invalidations, [['invalidateView', 'blog', 'post-a']]);
     assert.equal(attempts, 3);
 });
 
@@ -239,4 +239,22 @@ test('public project view stays counted if the database snapshot fails after the
     assert.deepEqual((await submit()).body.data, { counted: true, view_count: null });
     assert.deepEqual((await submit()).body.data, { counted: false, view_count: 1 });
     assert.equal(views, 1);
+});
+
+test('같은 콘텐츠의 다른 표기 요청은 DB의 대표 주소로 중복을 제거하고 한 번만 갱신한다', async () => {
+    const CacheUtils = createCacheStub();
+    let views = 12;
+    const router = loadPublicRoute({
+        CacheUtils,
+        BlogPosts: {
+            getPublishedViewTarget: async () => ({ id: 20, slug: 'post-a', view_count: views }),
+            incrementView: async () => { views++; return true; }
+        }
+    });
+    for (const slug of ['post-a%20', 'post-a']) {
+        const { status } = await requestJson(router, '/posts/' + slug + '/view', { method: 'POST' });
+        assert.equal(status, 200);
+    }
+    assert.equal(views, 13);
+    assert.deepEqual(CacheUtils.invalidations, [['invalidateView', 'blog', 'post-a']]);
 });

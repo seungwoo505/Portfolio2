@@ -1,4 +1,5 @@
 import type { Request, Response, Router } from 'express';
+import { publicPage, postProjection } from './common/projections';
 import { publicContentDates } from '../../utils/content-dates';
 
 const express = require('express');
@@ -8,11 +9,9 @@ const { sendSuccess } = require('../../utils/api-response');
 const {
     CacheUtils,
     badRequest,
-    buildPaginationMeta,
     buildPostFilters,
     fail,
     incrementViewOnce,
-    loadPaginatedResource,
     notFound,
     preventContentCaching
 } = require('./common');
@@ -30,6 +29,17 @@ router.use('/posts', preventContentCaching);
  *     security: []
  *     description: 게시된 글만 반환합니다. data의 tags는 태그 이름 배열이며 pagination은 최상위 필드입니다.
  *     parameters:
+ *       - in: query
+ *         name: projection
+ *         description: cards는 화면 순서와 필터 정보(facets), body는 검색용 본문, home은 홈 표시 필드만 제공합니다. cards는 제목과 표시 순서 오름차순, 그 외 내림차순이며 범위 밖 페이지는 끝 페이지로 보정합니다.
+ *         schema:
+ *           type: string
+ *           enum: [cards, body, home]
+ *       - in: query
+ *         name: filter
+ *         description: cards에 적용할 태그 슬러그의 JSON 문자열 배열입니다. 선택값 중 하나 이상과 일치하는 항목을 반환합니다.
+ *         schema:
+ *           type: string
  *       - in: query
  *         name: view
  *         required: false
@@ -418,6 +428,12 @@ router.use('/posts', preventContentCaching);
  *     security: []
  *     description: 게시된 글만 반환합니다. 상세의 tags는 태그 레코드 객체 배열입니다.
  *     parameters:
+ *       - in: query
+ *         name: projection
+ *         description: detail은 화면에서 사용하지 않는 편집 원본을 생략합니다.
+ *         schema:
+ *           type: string
+ *           enum: [detail]
  *       - in: path
  *         name: slug
  *         required: true
@@ -665,53 +681,29 @@ function postListItem({ content_json, content_html, content, ...post }) {
     return content_html ? { ...post, content_html } : { ...post, content };
 }
 
-router.get('/posts', async (req: Request, res: Response) => {
-    try {
-        const filters = buildPostFilters(req.query);
-        if (filters.error) {
-            return badRequest(res, filters.error);
-        }
-        const data = await loadPaginatedResource({
-            loadItems: () => BlogPosts.getWithFilters(filters),
-            loadTotal: () => BlogPosts.getCountWithFilters(filters)
-        });
-
-        const items = data.items.map(item => publicContentDates(req.query.view === 'list' ? postListItem(item) : item));
-        return sendSuccess(res, items, {
-            pagination: buildPaginationMeta(filters, data.total)
-        });
-    } catch (error) {
-        return fail(res, error, req, '블로그 글 목록을 가져오는데 실패했습니다.');
-    }
-});
-
-router.get('/posts/tag/:tagSlug', async (req: Request, res: Response) => {
+async function listPosts(req: Request, res: Response) {
     try {
         const { tagSlug } = req.params;
-        if (!isValidSlug(tagSlug)) {
+        if (tagSlug !== undefined && !isValidSlug(tagSlug)) {
             return badRequest(res, '유효한 slug가 필요합니다.');
         }
-
-        const filters = buildPostFilters({
-            ...req.query,
-            tags: tagSlug
-        });
+        const filters = buildPostFilters(tagSlug ? { ...req.query, tags: tagSlug } : req.query);
         if (filters.error) {
             return badRequest(res, filters.error);
         }
-
-        const data = await loadPaginatedResource({
-            loadItems: () => BlogPosts.getWithFilters(filters),
-            loadTotal: () => BlogPosts.getCountWithFilters(filters)
-        });
-
-        return sendSuccess(res, data.items.map(item => publicContentDates(req.query.view === 'list' ? postListItem(item) : item)), {
-            pagination: buildPaginationMeta(filters, data.total)
-        });
+        const { items, meta } = await publicPage(BlogPosts, filters);
+        return sendSuccess(res, items.map(item => {
+            if (filters.projection) return publicContentDates(postProjection(item, filters.projection));
+            return publicContentDates(filters.view === 'list' ? postListItem(item) : item);
+        }), meta);
     } catch (error) {
-        return fail(res, error, req, '태그별 블로그 글 목록을 가져오는데 실패했습니다.');
+        const message = req.params.tagSlug ? '태그별 블로그 글 목록을 가져오는데 실패했습니다.' : '블로그 글 목록을 가져오는데 실패했습니다.';
+        return fail(res, error, req, message);
     }
-});
+}
+
+router.get('/posts', listPosts);
+router.get('/posts/tag/:tagSlug', listPosts);
 
 router.post('/posts/:slug/view', async (req: Request, res: Response) => {
     try {
@@ -726,7 +718,7 @@ router.post('/posts/:slug/view', async (req: Request, res: Response) => {
             req,
             loadTarget: () => BlogPosts.getPublishedViewTarget(slug),
             increment: (id: number) => BlogPosts.incrementView(id),
-            invalidate: () => CacheUtils.invalidateResources('blog')
+            invalidate: (canonicalSlug: string) => CacheUtils.invalidateView('blog', canonicalSlug)
         });
         if (!result) return notFound(res, '블로그 글을 찾을 수 없습니다.');
 
@@ -747,12 +739,17 @@ router.get('/posts/:slug', async (req: Request, res: Response) => {
             return badRequest(res, '유효한 slug가 필요합니다.');
         }
 
-        const data = await BlogPosts.getBySlug(slug);
+        const compact = req.query.projection === 'detail';
+        const data = compact ? await BlogPosts.getBySlug(slug, true) : await BlogPosts.getBySlug(slug);
 
         if (!data) {
             return notFound(res, '블로그 글을 찾을 수 없습니다.');
         }
 
+        if (compact) {
+            const { content_json, ...detail } = data;
+            return sendSuccess(res, publicContentDates(detail));
+        }
         return sendSuccess(res, publicContentDates(data));
     } catch (error) {
         return fail(res, error, req, '블로그 글 정보를 가져오는데 실패했습니다.');

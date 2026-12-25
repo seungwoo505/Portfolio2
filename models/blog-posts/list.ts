@@ -1,3 +1,5 @@
+import { readPage } from '../card-page';
+
 const {
     CacheUtils,
     executeQuery,
@@ -10,15 +12,29 @@ const {
     normalizeBlogFilters
 } = require('./filters');
 
-const listColumns = `
-    bp.id, bp.uuid, bp.title, bp.slug, bp.excerpt, bp.content_text, bp.featured_image,
-    bp.is_published, bp.is_featured, bp.reading_time, bp.view_count, bp.meta_title,
-    bp.meta_description, bp.meta_keywords, bp.published_at, bp.created_at, bp.updated_at,
-    CASE WHEN NULLIF(TRIM(bp.content_text), '') IS NULL THEN bp.content_html END AS content_html,
+const legacyColumns = `CASE WHEN NULLIF(TRIM(bp.content_text), '') IS NULL THEN bp.content_html END AS content_html,
     CASE WHEN NULLIF(TRIM(bp.content_text), '') IS NULL AND NULLIF(bp.content_html, '') IS NULL
         THEN bp.content END AS content`;
 
+const baseColumns = 'bp.id, bp.title, bp.slug, bp.excerpt, bp.is_published, bp.is_featured, bp.view_count, bp.published_at, bp.created_at';
+const cardColumns = `${baseColumns}, bp.reading_time, bp.meta_description, bp.meta_keywords,
+    LEFT(TRIM(bp.content_text), 181) AS content_text, ${legacyColumns}`;
+const listColumns = `${baseColumns}, bp.uuid, bp.featured_image, bp.reading_time, bp.meta_title,
+    bp.meta_description, bp.meta_keywords, bp.updated_at, bp.content_text, ${legacyColumns}`;
+
 module.exports = {
+    async getCardFacets() {
+        const tags = await executeQuery(`
+            SELECT t.id, t.slug, t.name, COUNT(DISTINCT tu.content_id) AS post_count
+            FROM tag_usage tu
+            JOIN tags t ON t.id = tu.tag_id
+            JOIN blog_posts bp ON bp.id = tu.content_id AND bp.is_published = TRUE
+            WHERE tu.content_type = 'blog_post'
+            GROUP BY t.id, t.slug, t.name
+        `);
+        return { tags: tags.map(tag => ({ ...tag, post_count: Number(tag.post_count) })) };
+    },
+
     /**
      * @description 블로그 글 목록을 캐시를 활용해 조회한다.
      * @param {number} [limit=10] 최대 조회 개수
@@ -55,18 +71,15 @@ module.exports = {
         const { queryParams, whereClause } = appendBlogFilterConditions(normalizedFilters);
         const orderClause = buildBlogOrderClause(normalizedFilters);
 
-        const query = `
-            SELECT ${filters.view === 'list' ? listColumns : 'bp.*'}
-            FROM blog_posts bp
-            ${whereClause}
-            ${orderClause}
-            LIMIT ? OFFSET ?
-        `;
-
-        queryParams.push(normalizedFilters.limit, normalizedFilters.offset);
-        const posts = await executeQuery(query, queryParams);
-
-        return await mapBlogPostListItems(posts, filters.view === 'list');
+        const { projection } = filters;
+        let columns = filters.view === 'list' ? listColumns : 'bp.*';
+        if (projection === 'cards') columns = cardColumns;
+        if (projection === 'home') columns = `${baseColumns}, LEFT(TRIM(bp.content_text), 141) AS content_text, ${legacyColumns}`;
+        if (projection === 'body') columns = `bp.id, bp.is_published, bp.content_text, ${legacyColumns}`;
+        const posts = await readPage(executeQuery, columns, `FROM blog_posts bp ${whereClause}`,
+            queryParams, orderClause, normalizedFilters, 'bp');
+        if (projection === 'home' || projection === 'body') return posts;
+        return mapBlogPostListItems(posts, projection === 'cards' || filters.view === 'list');
     },
 
     /**

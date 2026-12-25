@@ -1,3 +1,5 @@
+import { readPage } from '../card-page';
+
 const {
     executeQuery,
     executeQuerySingle,
@@ -23,6 +25,24 @@ const listColumns = `${summaryColumns},
 const searchColumns = `${summaryColumns}, ${searchContent} AS content, p.content_text, p.detailed_description`;
 
 module.exports = {
+    async getCardFacets() {
+        const rows = await executeQuery(`
+            SELECT DISTINCT p.technologies COLLATE utf8mb4_bin AS csv, NULL AS name
+            FROM projects p WHERE p.is_published = 1 AND p.technologies IS NOT NULL
+            UNION ALL
+            SELECT DISTINCT NULL, s.name COLLATE utf8mb4_bin
+            FROM project_skills ps JOIN skills s ON s.id = ps.skill_id
+            JOIN projects p ON p.id = ps.project_id AND p.is_published = 1
+            UNION ALL
+            SELECT DISTINCT NULL, t.name COLLATE utf8mb4_bin
+            FROM tag_usage tu JOIN tags t ON t.id = tu.tag_id
+            JOIN projects p ON p.id = tu.content_id AND p.is_published = 1
+            WHERE tu.content_type = 'project'
+        `);
+        const names = rows.flatMap(row => row.csv ? row.csv.split(',') : [row.name]);
+        return { technologies: [...new Set(names.map(name => name?.trim()).filter(Boolean))] };
+    },
+
     /**
      * @description 모든 프로젝트를 조회하고 연관된 스킬/태그/이미지 정보를 병합한다.
      * @param {?number} [limit=null] 조회할 최대 개수
@@ -55,20 +75,16 @@ module.exports = {
         const normalizedFilters = normalizeProjectFilters(filters);
         const { queryParams, whereClause } = appendProjectFilterConditions(normalizedFilters);
         const orderClause = buildProjectOrderClause(normalizedFilters);
-        const columns = filters.view === 'list' ? listColumns : filters.view === 'search' ? searchColumns : 'p.*';
-
-        const query = `
-            SELECT ${columns}
-            FROM projects p
-            ${whereClause}
-            ${orderClause}
-            LIMIT ? OFFSET ?
-        `;
-
-        queryParams.push(normalizedFilters.limit, normalizedFilters.offset);
-        const projects = await executeQuery(query, queryParams);
-
-        return await mapProjectListItems(projects, columns === 'p.*');
+        const { projection } = filters;
+        let columns = filters.view === 'list' ? listColumns : filters.view === 'search' ? searchColumns : 'p.*';
+        if (projection === 'cards') columns = listColumns;
+        if (projection === 'home') columns = `p.id, p.title, p.slug, p.description, p.excerpt, p.thumbnail_image,
+            p.featured_image, p.is_featured, p.is_published, p.view_count`;
+        if (projection === 'body') columns = `p.id, p.is_published, ${searchContent} AS content, p.content_text, p.detailed_description`;
+        const projects = await readPage(executeQuery, columns, `FROM projects p ${whereClause}`,
+            queryParams, orderClause, normalizedFilters, 'p');
+        if (projection === 'body') return projects;
+        return mapProjectListItems(projects, columns === 'p.*');
     },
 
     /**

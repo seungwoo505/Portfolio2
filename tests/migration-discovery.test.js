@@ -11,7 +11,7 @@ const migrationNames = [
     '001_schema.sql', '002_seed_admin.ts', '003_admin_sessions.sql',
     '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
     '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql',
-    '010_text_storage.ts', '011_visitor_stats.sql', '012_visitor_log_history.sql'
+    '010_text_storage.ts', '011_visitor_stats.sql', '012_visitor_log_history.sql', '013_public_list_indexes.ts'
 ];
 
 const createFixture = (t, { applied = [], failSql, columns = [], duplicate = false } = {}) => {
@@ -134,7 +134,7 @@ test('이전 JS 적용 기록은 같은 이름의 TS 마이그레이션 재실�
     await runMigration();
     assert.deepEqual(fixture.recorded, migrationNames.slice(5));
     assert.deepEqual([...fixture.names], [...applied, ...fixture.recorded], '기존 이력을 변경하지 않는다');
-    assert.deepEqual(fixture.statements.filter(({ sql }) => sql.startsWith('ALTER') && !sql.startsWith('ALTER TABLE visitor_stats ')).map(({ sql }) => sql), [
+    assert.deepEqual(fixture.statements.filter(({ sql }) => /^ALTER TABLE (blog_posts|projects|experiences) /.test(sql)).map(({ sql }) => sql), [
         'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'
     ]);
     assert.equal(fixture.closed, 1);

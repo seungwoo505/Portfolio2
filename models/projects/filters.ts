@@ -29,6 +29,8 @@ const normalizeProjectFilters = (filters: Record<string, any> = {}) => {
         limit,
         offset,
         publishedOnly: published_only,
+        projection: filters.projection,
+        cardFilters: filters.cardFilters || [],
         search: toStringValue(search).trim(),
         tags: toStringArray(tags),
         skills: toStringArray(skills),
@@ -84,6 +86,22 @@ const appendProjectFilterConditions = (normalizedFilters) => {
         queryParams.push(...normalizedFilters.skills);
     }
 
+    const names = normalizedFilters.cardFilters;
+    if (names.length) {
+        const slots = names.map(() => '?').join(',');
+        const tokens = names.filter(name => !name.includes(','));
+        const csv = "TRIM(REGEXP_REPLACE(COALESCE(p.technologies, ''), '[[:space:]]*,[[:space:]]*', ','))";
+        const matches = tokens.map(() => 'FIND_IN_SET(BINARY ?, BINARY ' + csv + ') > 0');
+        whereConditions.push('(' + [
+            ...matches,
+            `p.id IN (SELECT ps.project_id FROM project_skills ps JOIN skills s ON s.id = ps.skill_id
+                WHERE BINARY TRIM(s.name) IN (${slots}))`,
+            `p.id IN (SELECT tu.content_id FROM tag_usage tu JOIN tags t ON t.id = tu.tag_id
+                WHERE tu.content_type = 'project' AND BINARY TRIM(t.name) IN (${slots}))`
+        ].join(' OR ') + ')');
+        queryParams.push(...tokens, ...names, ...names);
+    }
+
     if (normalizedFilters.search) {
         const { condition, params } = matchContentColumns([
             'p.title', 'p.description', 'p.excerpt', 'p.short_description',
@@ -99,7 +117,13 @@ const appendProjectFilterConditions = (normalizedFilters) => {
     };
 };
 
-const buildProjectOrderClause = ({ sort, order }) => {
+const buildProjectOrderClause = ({ sort, order, projection }) => {
+    if (projection === 'cards' || projection === 'body') {
+        if (sort === 'created_at') return 'ORDER BY p.created_at DESC, p.is_featured DESC, p.id DESC';
+        const primary = sort === 'display_order' ? 'COALESCE(p.display_order, 0) ASC, '
+            : sort === 'view_count' ? 'COALESCE(p.view_count, 0) DESC, ' : '';
+        return `ORDER BY ${primary}p.is_featured DESC, p.created_at DESC, p.id DESC`;
+    }
     if (sort === 'display_order') {
         return 'ORDER BY p.is_featured DESC, p.display_order ASC, p.created_at DESC, p.id DESC';
     }

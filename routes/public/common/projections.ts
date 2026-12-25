@@ -1,0 +1,67 @@
+const { buildPaginationMeta } = require('../../../utils/pagination');
+
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+export function bodyText(row) {
+    if (row.content_text?.trim()) return row.content_text.trim();
+    return (row.content_html || row.content || '')
+        .replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+        .replace(/<\/?(?:br|p|div|li|h[1-6]|tr|td)\b[^>]*>/gi, ' ')
+        .replace(/<\/?[a-z][^>]*>/gi, '')
+        .replace(/&(amp|lt|gt|quot|apos|nbsp|#\d+|#x[\da-f]+);/gi, (entity, key) => {
+            if (key[0] !== '#') return entities[key.toLowerCase()] || entity;
+            const code = Number(key.slice(1).replace(/^x/i, '0x'));
+            return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+        })
+        .replace(/\s+/g, ' ').trim();
+}
+
+export function preview(text: string, length: number) {
+    return text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
+}
+
+export function postProjection(item, projection: string) {
+    const { id, is_published, title, slug, excerpt, created_at, published_at, view_count, is_featured } = item;
+    const text = bodyText(item);
+    if (projection === 'body') return { id, is_published, content_text: text };
+    if (projection === 'home') {
+        return { id, is_published, title, slug, excerpt: excerpt || preview(text, 140), created_at, published_at, view_count };
+    }
+    const { reading_time, meta_description, meta_keywords, tag_details } = item;
+    return {
+        id, is_published, title, slug, excerpt, created_at, published_at, view_count, is_featured,
+        reading_time, meta_description, meta_keywords, tag_details,
+        content_text: preview(text, 180),
+        // SQL에서 잘라온 181번째 문자가 공백이어도 그 뒤에 본문이 남아 있을 수 있다.
+        deferredBody: text.length > 180 || (item.content_text?.length ?? 0) > 180
+    };
+}
+
+export function projectProjection(item, projection: string) {
+    const { id, is_published, content, content_text, detailed_description } = item;
+    if (projection === 'body') return { id, is_published, content, content_text, detailed_description };
+    const { title, slug, excerpt, description, thumbnail_image, featured_image, is_featured, tags, skills, view_count } = item;
+    return { id, is_published, title, slug, excerpt, description, thumbnail_image, featured_image, is_featured, tags, skills, view_count };
+}
+
+export async function publicPage(model, filters) {
+    const [items, count] = await Promise.all([
+        model.getWithFilters(filters), model.getCountWithFilters(filters)
+    ]);
+    const pagination = buildPaginationMeta(filters, count);
+    if (filters.projection !== 'cards') return { items, meta: { pagination } };
+
+    const complete = pagination.page === 1 && pagination.total === items.length &&
+        !filters.search && !filters.cardFilters?.length && !filters.tags.length &&
+        !filters.skills?.length && filters.featured == null;
+    if (complete) return { items, meta: { pagination, facets: { complete: true } } };
+
+    const page = Math.min(pagination.page, Math.max(1, pagination.totalPages));
+    const [rows, facets] = await Promise.all([
+        page === pagination.page || !pagination.total ? items : model.getWithFilters({
+            ...filters, page, offset: (page - 1) * pagination.limit
+        }),
+        model.getCardFacets(),
+    ]);
+    return { items: rows, meta: { pagination: { ...pagination, page }, facets } };
+}

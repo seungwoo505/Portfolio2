@@ -1,0 +1,91 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { requestJson } = require('./helpers/http-route-server');
+const { loadPublicRoute } = require('./helpers/public-route-loader');
+
+const entry = {
+    id: 1, title: '글 제목', slug: 'post', is_published: 1, is_featured: 0,
+    content_html: '<script>제거</script><p>첫 &amp; &#44544; ' + '본문 '.repeat(1100) + '끝</p>',
+    content_json: { text: '편집 데이터' }, content_text: null, content: 'Markdown',
+    images: ['gallery'], long_description: '복제', description: '', updated_at: '2026-12-23 18:00:00',
+    tags: [], skills: [], tag_details: [],
+};
+
+for (const type of ['posts', 'projects']) {
+    const blog = type === 'posts';
+    const key = blog ? 'BlogPosts' : 'Projects';
+    test(type + ' 기존 상세와 웹용 응답의 원본, 검색 필드, 날짜를 구분한다', async () => {
+        const service = {
+            getWithFilters: async () => [entry], getCountWithFilters: async () => 1, getBySlug: async () => entry
+        };
+        const router = loadPublicRoute({ [key]: service });
+        const get = async path => {
+            const { status, body } = await requestJson(router, '/' + type + path);
+            assert.equal(status, 200);
+            return body;
+        };
+        const full = (await get('/post')).data;
+        const detail = (await get('/post?projection=detail')).data;
+        assert.deepEqual(full.content_json, entry.content_json);
+        assert.equal(detail.content_html, entry.content_html);
+        assert.equal(detail.updated_at, '2026-12-23T18:00:00Z');
+        assert.equal(detail.content_json, undefined);
+        const cards = await get('?view=list&projection=cards&limit=50');
+        assert.equal(cards.facets.complete, true);
+        assert.equal(cards.data[0].is_published, 1);
+        assert.ok(cards.data[0].content_text.length <= (blog ? 180 : 160));
+        assert.equal(cards.data[0].content_json, undefined);
+        if (blog) assert.equal(cards.data[0].deferredBody, true);
+        const [search] = (await get('?projection=body')).data;
+        assert.equal(search.title, undefined);
+        if (blog) assert.match(search.content_text, /^첫 & 글 .*끝$/);
+        else assert.equal(search.content, entry.content);
+        const [home] = (await get('?projection=home')).data;
+        assert.equal(home.slug, entry.slug);
+        assert.equal(home.content_json, undefined);
+        assert.equal(home.content, undefined);
+        assert.equal(home.content_html, undefined);
+    });
+
+    test(type + ' 51개 이상이면 한 페이지만 읽고 전체 필터를 제공하며 마지막 페이지를 넘기지 않는다', async () => {
+        const offsets = [];
+        const router = loadPublicRoute({ [key]: {
+            getWithFilters: async params => {
+                offsets.push(params.offset);
+                return params.offset >= 51 ? [] : [entry];
+            },
+            getCountWithFilters: async () => '51',
+            getCardFacets: async () => ({ technologies: ['C#, .NET'] }),
+        } });
+        const { status, body } = await requestJson(router, '/' + type + '?view=list&projection=cards&limit=6&page=110');
+        assert.equal(status, 200);
+        assert.deepEqual(offsets, [654, 48]);
+        assert.equal(body.pagination.page, 9);
+        assert.equal(body.pagination.total, 51);
+        assert.deepEqual(body.facets.technologies, ['C#, .NET']);
+    });
+}
+
+test('카드의 181번째 글자가 공백이면 뒤에 남은 본문도 검색하도록 표시한다', () => {
+    const { postProjection } = require('../routes/public/common/projections');
+    const row = { content_text: '글'.repeat(180) + ' ' };
+    assert.equal(postProjection(row, 'cards').deferredBody, true);
+    assert.equal(postProjection({ content_text: '글'.repeat(180) }, 'cards').deferredBody, false);
+    assert.equal(postProjection({ content_text: '글'.repeat(179) + '🌕' }, 'cards').content_text, '글'.repeat(179));
+});
+
+test('태그 경로와 쿼리의 화면용 응답 형식과 필터가 일치한다', async () => {
+    const router = loadPublicRoute({ BlogPosts: {
+        getWithFilters: async filters => filters.tags.includes('test') ? [entry] : [],
+        getCountWithFilters: async () => 1,
+        getCardFacets: async () => ({ tags: [{ slug: 'test', post_count: 1 }] }),
+    } });
+    const get = async path => (await requestJson(router, path)).body;
+    for (const projection of ['cards', 'body', 'home']) {
+        const query = '?view=list&projection=' + projection;
+        const direct = await get('/posts/tag/test' + query);
+        const filtered = await get('/posts' + query + '&tags=test');
+        assert.deepEqual(direct.data, filtered.data);
+        assert.deepEqual(direct.facets, filtered.facets);
+    }
+});

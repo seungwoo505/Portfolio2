@@ -24,9 +24,12 @@ module.exports = {
      * @param {string} slug 블로그 글 슬러그
      * @returns {Promise<Object|null>} 블로그 글 데이터 또는 null
      */
-    async getBySlug(slug) {
+    async getBySlug(slug, compact = false) {
+        const columns = compact ? `id, title, slug, excerpt, content, content_html, content_text,
+            featured_image, is_featured, is_published, view_count, reading_time, meta_title,
+            meta_description, meta_keywords, created_at, updated_at, published_at` : '*';
         const post = await executeQuerySingle(`
-            SELECT * FROM blog_posts WHERE slug = ? AND is_published = TRUE
+            SELECT ${columns} FROM blog_posts WHERE slug = ? AND is_published = TRUE
         `, [slug]);
 
         if (!post) return null;
@@ -76,7 +79,7 @@ module.exports = {
 
     async getPublishedViewTarget(slug: string) {
         return await executeQuerySingle(
-            'SELECT id, COALESCE(view_count, 0) AS view_count FROM blog_posts WHERE slug = ? AND is_published = TRUE',
+            'SELECT id, slug, COALESCE(view_count, 0) AS view_count FROM blog_posts WHERE slug = ? AND is_published = TRUE',
             [slug]
         );
     },

@@ -1,5 +1,5 @@
 import { isShared } from '../redis-cache/shared';
-import { invalidateResponses } from './shared-responses';
+import { invalidateResponses, invalidateViewResponses } from './shared-responses';
 
 type CacheInvalidationContext = {
     delPattern: (pattern: string) => number;
@@ -19,6 +19,11 @@ const patternMap: Record<string, string[]> = {
 };
 
 module.exports = {
+    async invalidateView(group: 'blog' | 'projects', slug: string) {
+        if (isShared()) return invalidateViewResponses(group, slug);
+        return this.invalidateResources(group);
+    },
+
     /**
      * @description 리소스 이름 기준으로 관련 캐시를 무효화한다.
      * @param {...string|string[]} resources 캐시를 비울 리소스 이름

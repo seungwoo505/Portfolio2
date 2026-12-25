@@ -3,6 +3,20 @@ import type { ParsedQs } from 'qs';
 const { parsePagination } = require('../../../utils/pagination');
 const { toOptionalBoolean, toCsvStringArray, toStringArray, toStringValue } = require('../../../utils/filter-values');
 
+function projectionOptions(query: ParsedQs) {
+    const { projection, filter } = query;
+    if (projection === 'body' || projection === 'home') return { projection };
+    if (projection !== 'cards') return {};
+    if (filter === undefined) return { projection };
+    try {
+        const values = typeof filter === 'string' ? JSON.parse(filter) : null;
+        if (Array.isArray(values) && values.every(value => typeof value === 'string' && value.trim())) {
+            return { projection, cardFilters: [...new Set<string>(values)] };
+        }
+    } catch { /* 잘못된 JSON은 빈 필터와 구분한다. */ }
+    return { error: 'filter는 이름으로 구성된 JSON 배열이어야 합니다.' };
+}
+
 const buildProjectFilters = (query: ParsedQs) => {
     const featured = toOptionalBoolean(query.featured);
     if (!featured.isValid) {
@@ -27,13 +41,14 @@ const buildProjectFilters = (query: ParsedQs) => {
         limit,
         page,
         offset,
+        ...projectionOptions(query),
         search: toStringValue(query.search),
         tags: toCsvStringArray(query.tags),
         ...(query.view === 'list' || query.view === 'search' ? { view: query.view } : {}),
         skills,
         featured: featured.value,
         status: 'published',
-        sort: toStringValue(query.sort, 'display_order'),
+        sort: toStringValue(query.sort, query.projection === 'cards' ? 'created_at' : 'display_order'),
         order: toStringValue(query.order, 'asc'),
         published_only: true
     };
@@ -56,6 +71,7 @@ const buildPostFilters = (query: ParsedQs) => {
         limit,
         page,
         offset,
+        ...projectionOptions(query),
         search: toStringValue(query.search),
         tags: toCsvStringArray(query.tags),
         ...(query.view === 'list' && { view: query.view }),

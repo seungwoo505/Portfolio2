@@ -1,4 +1,5 @@
 import type { Request, Response, Router } from 'express';
+import { publicPage, projectProjection, bodyText, preview } from './common/projections';
 import { publicContentDates } from '../../utils/content-dates';
 
 const express = require('express');
@@ -8,11 +9,9 @@ const { sendSuccess } = require('../../utils/api-response');
 const {
     CacheUtils,
     badRequest,
-    buildPaginationMeta,
     buildProjectFilters,
     fail,
     incrementViewOnce,
-    loadPaginatedResource,
     notFound,
     preventContentCaching
 } = require('./common');
@@ -30,6 +29,17 @@ router.use('/projects', preventContentCaching);
  *     security: []
  *     description: 게시된 프로젝트만 반환합니다. data의 skills와 tags는 이름 배열, images는 이미지 URL 배열이며 pagination은 최상위 필드입니다.
  *     parameters:
+ *       - in: query
+ *         name: projection
+ *         description: cards는 화면 순서와 필터 정보(facets), body는 검색용 본문, home은 홈 표시 필드만 제공합니다. cards는 제목과 표시 순서 오름차순, 그 외 내림차순이며 범위 밖 페이지는 끝 페이지로 보정합니다.
+ *         schema:
+ *           type: string
+ *           enum: [cards, body, home]
+ *       - in: query
+ *         name: filter
+ *         description: cards에 적용할 기술·스킬·태그 이름의 JSON 문자열 배열입니다. 선택값 중 하나 이상과 일치하는 항목을 반환합니다.
+ *         schema:
+ *           type: string
  *       - in: query
  *         name: view
  *         required: false
@@ -249,6 +259,12 @@ router.use('/projects', preventContentCaching);
  *     security: []
  *     description: 게시된 프로젝트만 반환합니다. 상세의 skills, tags, images는 각각 연관 레코드 객체 배열입니다.
  *     parameters:
+ *       - in: query
+ *         name: projection
+ *         description: detail은 화면에서 사용하지 않는 편집 원본과 갤러리, 중복 설명을 생략합니다.
+ *         schema:
+ *           type: string
+ *           enum: [detail]
  *       - in: path
  *         name: slug
  *         required: true
@@ -519,15 +535,8 @@ function projectListItem({
     content_json, content_html, content, content_text, images, detailed_description, long_description, ...project
 }) {
     if (project.excerpt?.trim() || project.description?.trim()) return project;
-    const legacy = content_html || content || detailed_description || long_description || '';
-    const preview = content_text?.trim() || legacy
-        .replace(/<!--[\s\S]*?-->|<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-        .replace(/<\/?(?:br|p|div|li|h[1-6]|tr|td)\b[^>]*>/gi, ' ')
-        .replace(/<\/?[a-z][^>]*>/gi, '')
-        .replace(/&nbsp;/gi, ' ').replace(/&quot;/gi, '"').replace(/&(?:apos|#39);/gi, "'")
-        .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&')
-        .replace(/\s+/g, ' ').trim();
-    return { ...project, content_text: preview.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '') };
+    const text = bodyText({ content_text, content_html, content: content || detailed_description || long_description });
+    return { ...project, content_text: preview(text, 160) };
 }
 
 function projectSearchItem({ content_json, content_html, images, long_description, ...project }) {
@@ -540,19 +549,15 @@ router.get('/projects', async (req: Request, res: Response) => {
         if (filters.error) {
             return badRequest(res, filters.error);
         }
-        const data = await loadPaginatedResource({
-            loadItems: () => Projects.getWithFilters(filters),
-            loadTotal: () => Projects.getCountWithFilters(filters)
-        });
-
-        const items = data.items.map(item => {
-            if (filters.view === 'list') return publicContentDates(projectListItem(item));
+        const { items, meta } = await publicPage(Projects, filters);
+        return sendSuccess(res, items.map(item => {
+            if (filters.projection === 'body' || filters.projection === 'home') {
+                return publicContentDates(projectProjection(item, filters.projection));
+            }
+            if (filters.projection === 'cards' || filters.view === 'list') return publicContentDates(projectListItem(item));
             if (filters.view === 'search') return publicContentDates(projectSearchItem(item));
             return publicContentDates(item);
-        });
-        return sendSuccess(res, items, {
-            pagination: buildPaginationMeta(filters, data.total)
-        });
+        }), meta);
     } catch (error) {
         return fail(res, error, req, '프로젝트 목록을 가져오는데 실패했습니다.');
     }
@@ -571,7 +576,7 @@ router.post('/projects/:slug/view', async (req: Request, res: Response) => {
             req,
             loadTarget: () => Projects.getPublishedViewTarget(slug),
             increment: (id: number) => Projects.incrementView(id),
-            invalidate: () => CacheUtils.invalidateResources('projects')
+            invalidate: (canonicalSlug: string) => CacheUtils.invalidateView('projects', canonicalSlug)
         });
         if (!result) return notFound(res, '프로젝트를 찾을 수 없습니다.');
 
@@ -592,12 +597,17 @@ router.get('/projects/:slug', async (req: Request, res: Response) => {
             return badRequest(res, '유효한 slug가 필요합니다.');
         }
 
-        const data = await Projects.getBySlug(slug);
+        const compact = req.query.projection === 'detail';
+        const data = compact ? await Projects.getBySlug(slug, true) : await Projects.getBySlug(slug);
 
         if (!data || ![true, 1, '1'].includes(data.is_published)) {
             return notFound(res, '프로젝트를 찾을 수 없습니다.');
         }
 
+        if (compact) {
+            const { content_json, images, long_description, ...detail } = data;
+            return sendSuccess(res, publicContentDates(detail));
+        }
         return sendSuccess(res, publicContentDates(data));
     } catch (error) {
         return fail(res, error, req, '프로젝트 정보를 가져오는데 실패했습니다.');

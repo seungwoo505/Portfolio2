@@ -29,6 +29,9 @@ const createCacheStub = () => {
             invalidations.push(['delPattern', pattern]);
             return 0;
         },
+        invalidateView: (group, slug) => {
+            invalidations.push(['invalidateView', group, slug]);
+        },
         invalidateResources: (...resources) => {
             invalidations.push(['invalidateResources', ...resources]);
             return 0;
