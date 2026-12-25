@@ -307,6 +307,8 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         await add('/projects/hidden');
         await add('/blog/missing');
         await add('/contact', 'US');
+        await add('/contact', null);
+        await add('/blog/example', 'ZZ');
         await add('/blog/hidden', 'KR', false);
         await add('/about');
         const ips = await read('/ips?period=all', 'super_admin');
@@ -328,5 +330,12 @@ test('전용 로컬 MariaDB에서 재시도·날짜별 순방문·권한·만료
         assert.deepEqual(next.rows.map(r => [r.position, r.path]), [
             [21, '/blog/example'], [22, '/projects/hidden'], [23, '/blog/missing'], [24, '/about']
         ]);
+        const missing = ips.rows.find(row => row.ip === '192.0.2.20' && row.country === null);
+        const detail = '/ips/pages?period=all&recordId=' + missing.recordId;
+        for (const order of ['pages', 'timeline']) {
+            const result = await read(detail + '&order=' + order, 'super_admin');
+            assert.deepEqual(result.rows.map(row => row.path), ['/contact']);
+        }
+        assert.deepEqual((await read(detail + '&country=ZZ', 'super_admin')).rows, []);
     });
 });

@@ -141,7 +141,7 @@ export async function getVisitorIps(filter: AnalyticsFilter, page: number) {
     `, [...params, ipPageSize + 1, (page - 1) * ipPageSize]);
     return {
         dataset: filter.dataset, page, hasNext: rows.length > ipPageSize,
-        rows: rows.slice(0, ipPageSize).map((row: CountRow & { record_id: number; ip: string; country: string; last_seen: string }) => ({
+        rows: rows.slice(0, ipPageSize).map((row: CountRow & { record_id: number; ip: string; country: string | null; last_seen: string }) => ({
             recordId: Number(row.record_id), ip: row.ip, country: row.country, ...(legacy ? { requests: Number(row.views) } : liveCounts(row)),
             lastSeen: new Date(Number(row.last_seen) * 1000).toISOString()
         }))
@@ -168,10 +168,10 @@ export async function getVisitorPages(filter: AnalyticsFilter, recordId: number,
     const timeline = order === 'timeline';
     return executeTransaction(async (connection: PoolConnection) => {
         // 목록을 연 뒤 추가된 행은 제외하고, 기준 행과 상세 행 모두에 같은 기간과 IP 만료 조건을 적용한다.
-        const rows: { page_url: string; ts: string; hits?: string }[] = await executeConnectionQuery(connection, `
+        const rows: { page_url: string | null; ts: string; hits?: string }[] = await executeConnectionQuery(connection, `
             SELECT page_url, ${timeline ? 'UNIX_TIMESTAMP(created_at) AS ts' : 'UNIX_TIMESTAMP(MAX(created_at)) AS ts, COUNT(*) AS hits'}
             FROM visitor_stats
-            WHERE ${where} AND id <= ? AND (ip_address, country) = (
+            WHERE ${where} AND id <= ? AND (ip_address, country) <=> (
                 SELECT ip_address, country FROM visitor_stats WHERE id = ? AND ${where}
             )
             ${timeline ? 'ORDER BY created_at, id' : 'GROUP BY page_url ORDER BY hits DESC, ts DESC, page_url'}

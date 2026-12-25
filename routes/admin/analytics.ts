@@ -71,7 +71,7 @@ function pageNumber(value: unknown) {
  *           - type: object
  *             required: [key]
  *             properties:
- *               key: { type: string }
+ *               key: { type: string, nullable: true }
  * /admin/analytics:
  *   get:
  *     summary: 공개 페이지 통계 또는 이전 로그의 조회 요청 통계 (dashboard.read)
@@ -159,7 +159,7 @@ function pageNumber(value: unknown) {
  *                             properties:
  *                               recordId: { type: integer, description: 이 목록에서 해당 IP의 페이지를 조회할 기준 행 번호 }
  *                               ip: { type: string }
- *                               country: { type: string }
+ *                               country: { type: string, nullable: true }
  *                               lastSeen: { type: string, format: date-time }
  *       '400': { description: 잘못된 조회 조건 }
  *       '401': { description: 로그인 필요 }
