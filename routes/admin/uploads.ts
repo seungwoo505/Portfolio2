@@ -1,15 +1,14 @@
+import { filenamePattern } from '../../utils/upload/content';
+import { inspectImage } from '../../utils/upload/image';
+import { registerImage, adminPreview } from '../../models/media';
+import { mediaFailure } from './uploads/managed';
 const express = require('express');
 const router = express.Router();
-const { logger, verboseDebug, buildErrorLog } = require('./common');
+const { logger, buildErrorLog } = require('./common');
 const { authenticateToken, requirePermission, logActivity } = require('../../middleware/auth');
 const SiteSettings = require('../../models/site-settings');
 const { uploadImage } = require('../../utils/upload');
-const {
-    buildUploadedImageData,
-    buildUploadedImageLog,
-    deleteUploadedImage
-} = require('./uploads/images');
-
+const { deleteUploadedImage } = require('./uploads/images');
 
 /**
  * @swagger
@@ -21,8 +20,8 @@ const {
  *     security:
  *       - bearerAuth: []
  *     description: >-
- *       필요 권한: files.create. JPEG, PNG, GIF, WebP 이미지만 허용하며 MIME 타입과 확장자가 일치해야 합니다. 기본 최대 크기 5 MiB이며
- *       UPLOAD_MAX_FILE_SIZE로 변경할 수 있습니다.
+ *       필요 권한: files.create. JPEG, PNG, GIF, WebP 이미지만 허용하며 MIME 타입과 확장자가 일치해야 합니다. 기본 최대 크기 20 MiB이며
+ *       UPLOAD_MAX_FILE_SIZE로 변경할 수 있습니다. 원본은 비공개로 보관하며 공개 콘텐츠에서 사용할 때만 표시합니다.
  *     responses:
  *       '200':
  *         description: 성공
@@ -91,6 +90,41 @@ const {
  *                 format: binary
  *             required:
  *               - image
+ * /admin/upload/image/{filename}/preview:
+ *   get:
+ *     summary: 관리자용 비공개 이미지 미리보기
+ *     description: '필요 권한: files.create'
+ *     tags:
+ *       - Admin - Files
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: filename
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       '200':
+ *         description: WebP 미리보기 데이터 주소
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success:
+ *                   type: boolean
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     preview:
+ *                       type: string
+ *       '404':
+ *         description: 원본 이미지가 없음
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
  * /admin/upload/image/{filename}:
  *   delete:
  *     summary: 업로드 이미지 삭제
@@ -98,12 +132,12 @@ const {
  *       - Admin - Files
  *     security:
  *       - bearerAuth: []
- *     description: '필요 권한: files.delete. 업로드 응답에서 받은 filename을 사용합니다. 이전 형식과 난수 접미사가 포함된 현재 형식을 모두 허용합니다.'
+ *     description: '필요 권한: files.delete. 이전 형식의 개별 업로드만 삭제합니다. 해시 이름을 쓰는 관리 이미지는 마지막 사용처가 사라진 뒤 7일간 보관합니다.'
  *     parameters:
  *       - in: path
  *         name: filename
  *         required: true
- *         description: 업로드 응답의 filename
+ *         description: 이전 업로드의 filename
  *         schema:
  *           type: string
  *     responses:
@@ -155,6 +189,7 @@ router.post('/upload/image',
     requirePermission('files.create'),
     logActivity('upload_image'),
     async (req, res, next) => {
+        res.locals.managedImage = true;
         res.locals.allowedImageTypes = await SiteSettings.getValue('allowed_file_types');
         next();
     },
@@ -168,21 +203,34 @@ router.post('/upload/image',
                 });
             }
 
-            verboseDebug('이미지 업로드 성공:', buildUploadedImageLog(req.file));
-
-            res.json({
+            if (req.aborted || res.headersSent || res.writableEnded || res.destroyed) return;
+            const image = await inspectImage(req.file.buffer, req.file.mimetype, res.locals.allowedImageTypes);
+            const asset = await registerImage(image);
+            return res.json({
                 success: true,
-                message: '이미지가 성공적으로 업로드되었습니다.',
-                data: buildUploadedImageData(req)
+                message: '원본 이미지가 저장되었습니다.',
+                data: { ...asset, originalName: req.file.originalname }
             });
-
         } catch (error) {
+            if (mediaFailure(res, error)) return;
             logger.error('이미지 업로드 실패', buildErrorLog(error, req));
             res.status(500).json({
                 success: false,
                 message: '이미지 업로드에 실패했습니다.'
             });
         }
+    }
+);
+
+router.get('/upload/image/:filename/preview',
+    authenticateToken,
+    requirePermission('files.create'),
+    async (req, res) => {
+        res.set('Cache-Control', 'private, no-store');
+        const { filename } = req.params;
+        const preview = filenamePattern.test(filename) ? await adminPreview(filename) : null;
+        if (!preview) return res.status(404).json({ success: false, message: '미리보기를 찾을 수 없습니다.' });
+        res.json({ success: true, data: { preview } });
     }
 );
 

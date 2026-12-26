@@ -1,4 +1,4 @@
-const { logger, verboseDebug, buildErrorLog } = require('../common');
+const { logger, buildErrorLog } = require('../common');
 const Projects = require('../../../models/projects');
 const CacheUtils = require('../../../utils/cache');
 const { parsePagination } = require('../../../utils/pagination');
@@ -29,8 +29,7 @@ module.exports = {
     Projects,
     requirePermission,
     toOptionalBoolean,
-    trimStringFields,
-    verboseDebug
+    trimStringFields
 };
 
 export {};

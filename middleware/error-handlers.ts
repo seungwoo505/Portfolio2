@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 
 const logger = require("../log");
-const { isVisitRequest } = require('../logger/request-meta');
+const { isVisitRequest, canLogBody } = require('../logger/request-meta');
 const { buildErrorResponse } = require("../utils/error-response");
 const { sendJson, sendNotFound } = require("../utils/api-response");
 
@@ -31,7 +31,7 @@ const errorHandler = (error: ErrorLike, req: Request, res: Response, _next: Next
         requestId: req.requestId,
         ip: visit ? undefined : req.ip,
         userAgent: visit ? undefined : req.headers["user-agent"],
-        body: req.method !== "GET" && !visit ? logger.redact(req.body) : undefined,
+        body: canLogBody(req) ? logger.redact(req.body) : undefined,
         statusCode: errorResponse.statusCode
     };
 

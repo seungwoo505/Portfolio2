@@ -13,7 +13,19 @@ const withPersonalInfoWriteLock = async (callback) => {
         acquired = result === 1;
         reusable = result === 0;
         if (!acquired) throw new Error('개인 정보 저장 잠금을 획득하지 못했습니다.');
-        return await callback(connection);
+        await connection.beginTransaction();
+        try {
+            const value = await callback(connection);
+            await connection.commit();
+            return value;
+        } catch (error) {
+            try {
+                await connection.rollback();
+            } catch {
+                acquired = false;
+            }
+            throw error;
+        }
     } finally {
         if (acquired) {
             try {

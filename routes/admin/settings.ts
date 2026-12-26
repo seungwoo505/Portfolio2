@@ -1,3 +1,5 @@
+import { imageSettings } from '../../utils/upload/content';
+import { prepareContent, mediaFailure } from './uploads/managed';
 const express = require('express');
 const router = express.Router();
 const SiteSettings = require('../../models/site-settings');
@@ -202,14 +204,18 @@ router.put('/settings',
                 });
             }
 
-            await SiteSettings.setMany(normalized.settings);
+            const saved = await prepareContent(req, res, 'settings', normalized.settings);
+            if (!saved) return;
+            await SiteSettings.setMany(saved);
             CacheUtils.invalidateResources('settings');
 
             res.json({
                 success: true,
-                message: '설정이 업데이트되었습니다.'
+                message: '설정이 업데이트되었습니다.',
+                data: { images: Object.fromEntries(imageSettings.filter(key => saved[key]).map(key => [key, saved[key].value])) }
             });
         } catch (error) {
+            if (mediaFailure(res, error)) return;
             if (error.code === 'INVALID_SETTING_VALUE') {
                 return res.status(400).json({ success: false, message: error.message });
             }

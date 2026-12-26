@@ -1,3 +1,4 @@
+import { prepareContent, mediaFailure } from '../uploads/managed';
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
@@ -511,7 +512,9 @@ router.post('/blog/posts',
                 });
             }
 
-            const newPost = await BlogPosts.create(body, { returnRecord: true });
+            const saved = await prepareContent(req, res, 'blog', body);
+            if (!saved) return;
+            const newPost = await BlogPosts.create(saved, { returnRecord: true });
             await CacheUtils.invalidateResources('blog');
 
             res.status(201).json({
@@ -520,6 +523,7 @@ router.post('/blog/posts',
                 data: newPost
             });
         } catch (error) {
+            if (mediaFailure(res, error)) return;
             logger.error('블로그 포스트 생성 실패', buildErrorLog(error, req));
             res.status(500).json({
                 success: false,

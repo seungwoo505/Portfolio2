@@ -1,13 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { Writable } = require('node:stream');
+const sharp = require('sharp');
+const { createHash } = require('node:crypto');
 const { startRouterServer } = require('./helpers/http-route-server');
 const { clearRootModules, createNoopLogger, stubRootModule } = require('./helpers/module-loader');
 
 const modulePaths = [
-    ['routes', 'admin', 'uploads.ts'], ['routes', 'admin', 'uploads', 'images.ts'],
+    ['models', 'media.ts'], ['routes', 'admin', 'uploads.ts'], ['routes', 'admin', 'uploads', 'images.ts'],
     ['routes', 'admin', 'common.ts'], ['middleware', 'auth.ts'], ['log.ts'],
     ['utils', 'upload.ts'], ['utils', 'upload', 'index.ts'], ['utils', 'upload', 'storage.ts']
 ];
@@ -25,25 +24,12 @@ const startUploads = async (t, types = null) => {
     stubRootModule(['middleware', 'auth.ts'], {
         authenticateToken: pass, requirePermission: () => pass, logActivity: () => pass
     });
-    const { uploadImageDir } = require('../utils/upload/paths.ts');
     const files = new Map();
-    const realExistsSync = fs.existsSync;
-    const realCreateWriteStream = fs.createWriteStream;
-    t.mock.method(fs, 'existsSync', filename => filename === uploadImageDir || realExistsSync(filename));
-    // 디스크 경계만 대체하고 Multer의 파싱·필터·저장 파일명과 관리자 응답은 실제 코드를 사용한다.
-    t.mock.method(fs, 'createWriteStream', filename => {
-        if (path.dirname(String(filename)) !== uploadImageDir) return realCreateWriteStream(filename);
-        const chunks = [];
-        files.set(path.basename(filename), chunks);
-        const stream = new Writable({
-            write(chunk, _encoding, callback) {
-                chunks.push(Buffer.from(chunk));
-                stream.bytesWritten += chunk.length;
-                callback();
-            }
-        });
-        stream.bytesWritten = 0;
-        return stream;
+    stubRootModule(['models', 'media.ts'], {
+        async registerImage({ filename, original }) {
+            files.set(filename, original);
+            return { url: 'https://noonday.io/api/media/' + filename, filename, size: original.length };
+        }
     });
     const server = await startRouterServer(require('../routes/admin/uploads.ts'));
     t.after(server.close);
@@ -52,9 +38,11 @@ const startUploads = async (t, types = null) => {
 
 const postImage = async (server, filename, type) => {
     const form = new FormData();
-    form.append('image', new Blob([Buffer.from([137, 80, 78, 71])], { type }), filename);
+    const image = sharp({ create: { width: 3, height: 1, channels: 3, background: 'blue' } });
+    const bytes = await (type === 'image/jpeg' ? image.jpeg() : image.png()).toBuffer();
+    form.append('image', new Blob([bytes], { type }), filename);
     const response = await fetch(server.baseUrl + '/upload/image', { method: 'POST', body: form });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: await response.json(), bytes };
 };
 
 test('관리자가 제외한 형식은 파일을 쓰기 전 거부하고 JPEG는 jpg와 jpeg를 허용한다', async t => {
@@ -66,19 +54,18 @@ test('관리자가 제외한 형식은 파일을 쓰기 전 거부하고 JPEG는
     }
 });
 
-// latin1으로 multipart filename을 읽으면 originalName과 저장 basename이 모두 깨진다.
-for (const { filename, base } of [{ filename: '프로필.png', base: '프로필' }, { filename: 'profile.png', base: 'profile' }]) {
-    test(`실제 관리자 FormData 업로드에서 ${filename} 원본명과 저장 basename을 보존한다`, async t => {
+for (const filename of ['프로필.png', 'profile.png']) {
+    test(`관리자 FormData 업로드에서 ${filename} 원본명은 보존하고 저장명은 해시를 사용한다`, async t => {
         const server = await startUploads(t);
         const result = await postImage(server, filename, 'image/png');
         assert.equal(result.status, 200);
         assert.equal(result.body.success, true);
         assert.equal(result.body.data.originalName, filename);
-        assert.match(result.body.data.filename, new RegExp(`^\\d+-${base}-[a-f0-9]{32}\\.png$`));
-        assert.equal(result.body.data.size, 4);
-        assert.equal(result.body.data.url, `${server.baseUrl}/uploads/images/${result.body.data.filename}`);
-        assert.deepEqual([...server.files.keys()], [result.body.data.filename]);
-        assert.deepEqual(Buffer.concat(server.files.get(result.body.data.filename)), Buffer.from([137, 80, 78, 71]));
+        const stored = createHash('sha256').update(result.bytes).digest('hex') + '.png';
+        assert.equal(result.body.data.filename, stored);
+        assert.equal(result.body.data.size, result.bytes.length);
+        assert.equal(result.body.data.url, 'https://noonday.io/api/media/' + stored);
+        assert.deepEqual(server.files.get(stored), result.bytes);
     });
 }
 

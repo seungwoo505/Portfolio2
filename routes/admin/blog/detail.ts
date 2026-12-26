@@ -1,3 +1,4 @@
+import { prepareContent, mediaFailure } from '../uploads/managed';
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
@@ -600,7 +601,9 @@ router.put('/blog/posts/slug/:slug',
                 return sendRouteError(res, lookup.error);
             }
 
-            const updatedPost = await BlogPosts.update(lookup.post.id, payload.body);
+            const saved = await prepareContent(req, res, 'blog', payload.body);
+            if (!saved) return;
+            const updatedPost = await BlogPosts.update(lookup.post.id, saved);
 
             res.json({
                 success: true,
@@ -608,6 +611,7 @@ router.put('/blog/posts/slug/:slug',
                 data: updatedPost
             });
         } catch (error) {
+            if (mediaFailure(res, error)) return;
             logger.error('블로그 포스트 수정 실패', buildErrorLog(error, req));
             res.status(500).json({
                 success: false,

@@ -291,7 +291,7 @@ AI_TECH_TAG_MAX_LENGTH=80
 AI_MAX_KEYWORDS=20
 
 # 파일 업로드 설정
-UPLOAD_MAX_FILE_SIZE=5242880
+UPLOAD_MAX_FILE_SIZE=20971520
 
 # 공개 문의 API 제한
 CONTACT_RATE_LIMIT_MAX=5
@@ -650,6 +650,7 @@ docker run -d \
 server {
     listen 443 ssl http2;
     server_name yourdomain.com;
+    client_max_body_size 21m;
 
     ssl_certificate /path/to/ssl/certificate.crt;
     ssl_certificate_key /path/to/ssl/private.key;
@@ -662,6 +663,7 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    location ^~ /uploads/images/.media/ { return 404; }
     location /uploads/images/ {
         alias /var/www/portfolio-server/uploads/images/;
         expires 1y;
@@ -670,6 +672,16 @@ server {
 ```
 
 자세한 배포 가이드는 [DEPLOYMENT_GUIDE.md](./docs/DEPLOYMENT_GUIDE.md)를 참고하세요.
+
+## 원본 이미지 보관
+
+- 먼저 `migrations/014_managed_images.sql`을 적용한다. `media_files`는 파일별 해시와 용량, 보관 기한을 관리하고 `media_usage`는 글, 프로젝트, 개인 정보, 설정별로 사용처를 기록한다. 외부 URL은 다운로드 입력으로만 쓴다.
+- 웹과 API가 같은 `uploads/images/.media`를 읽어야 한다. 운영에서는 배포 경로와 분리된 `/srv/portfolio2/shared/uploads/images/.media`를 쓴다. 로컬 경로를 바꾸면 두 서비스에 같은 `PORTFOLIO_MEDIA_ROOT` 절대 경로를 설정한다. 공개 정적 파일 경로에 연결하지 않는다.
+- 애니메이션 GIF는 H.264 인코더(libx264)가 있는 FFmpeg가 필요하다. 실행 경로는 `FFMPEG_PATH`, `/srv/portfolio2/shared/bin/ffmpeg`, PATH의 `ffmpeg` 순으로 결정한다. 실행 사용자의 임시 디렉터리에 쓰기 권한이 필요하다.
+- 관리자 파일 권한이 있는 경우 JPEG, PNG, WebP, GIF 파일을 `POST /admin/upload/image`의 `image` 필드로 보낼 수 있다. 파일당 기본 20MiB이며, 변경 시 관리자 웹의 `FILE_UPLOAD.MAX_SIZE`와 프록시의 multipart 요청 상한도 맞춘다. 사이트별 허용 형식도 적용한다.
+- 관리자 저장 시 공개 HTTPS 이미지 주소를 한 번에 최대 32개, 합계 80MiB까지 가져온다. 가져오기와 무결성 확인을 통과한 뒤 본문과 이미지 참조를 함께 저장한다. 출처는 기록하지 않는다. 원본을 수정하지 않고 별도 WebP 미리보기, GIF용 Brotli 전송 파일, 애니메이션 재생용 MP4를 만든다.
+- 원본과 파생 파일이 모두 정상이라면 같은 SHA-256의 이미지를 그대로 사용한다. 공개 요청마다 게시 상태를 확인한다. 초안, 비공개 글도 파일을 보관한다. 마지막 참조가 사라진 시각 또는 미사용 업로드 시각부터 7일 뒤 정리 대상이 된다. 정리 작업은 15분 간격으로 최대 25건씩 처리하며 삭제 직전에 실제 콘텐츠도 확인한다. 수동 삭제 API는 구형 업로드만 지원한다.
+- DB와 공유 파일은 함께 백업하고 복구한다. 격리 DB 회귀 검사는 외부 접속을 차단한 테스트 MariaDB의 소켓을 `MEDIA_TEST_SOCKET`으로 지정한 뒤 `npm run test:media`로 실행한다.
 
 ## ‍ 개발 가이드
 

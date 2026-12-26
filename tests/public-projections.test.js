@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { requestJson } = require('./helpers/http-route-server');
+const { requestJson, startRouterServer } = require('./helpers/http-route-server');
+const { createModelFixture } = require('./helpers/content-model-fixture');
 const { loadPublicRoute } = require('./helpers/public-route-loader');
 
 const entry = {
@@ -10,6 +11,33 @@ const entry = {
     images: ['gallery'], long_description: '복제', description: '', updated_at: '2026-12-23 18:00:00',
     tags: [], skills: [], tag_details: [],
 };
+
+test('표지 확인은 공개 행의 세 열만 한 번 읽고 표지 변경과 비공개 전환을 즉시 반영한다', async t => {
+    let row = { slug: 'post', featured_image: '/before.gif', is_published: 1 };
+    const { model, operations } = createModelFixture(['models', 'projects.ts'], {
+        execute: async () => row ? [row] : []
+    });
+    const server = await startRouterServer(loadPublicRoute({ Projects: model }));
+    t.after(() => server.close());
+    const read = async status => {
+        operations.length = 0;
+        const response = await fetch(server.baseUrl + '/projects/post?projection=cover');
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.deepEqual(operations, [{
+            sql: 'pool-single:select slug, is_published, featured_image from projects where slug = ? and is_published = 1',
+            params: ['post']
+        }]);
+        return (await response.json()).data;
+    };
+    assert.deepEqual(await read(200), row);
+    row = { ...row, featured_image: '/after.gif' };
+    assert.deepEqual(await read(200), row);
+    row = { ...row, featured_image: null };
+    assert.deepEqual(await read(200), row);
+    row = null;
+    assert.equal(await read(404), undefined);
+});
 
 for (const type of ['posts', 'projects']) {
     const blog = type === 'posts';

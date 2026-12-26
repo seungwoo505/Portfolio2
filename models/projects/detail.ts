@@ -59,14 +59,16 @@ module.exports = {
         const columns = compact ? `id, title, slug, description, short_description, detailed_description,
             content, content_html, content_text, thumbnail_image, featured_image, demo_url, github_url,
             technologies, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order,
-            view_count, meta_keywords, created_at, updated_at, excerpt, meta_description` : '*';
+            view_count, meta_keywords, created_at, updated_at, excerpt, meta_description,
+            EXISTS (SELECT 1 FROM project_images WHERE project_id = projects.id) AS has_gallery` : '*';
         const project = await executeQuerySingle(`
             SELECT ${columns} FROM projects WHERE slug = ?${compact ? ' AND is_published = 1' : ''}
         `, [slug]);
 
         if (!project) return null;
 
-        const [skills, images, tags] = await getProjectRelations(project.id, executeQuery, compact);
+        const [skills, images, tags] = await getProjectRelations(project.id, executeQuery, compact && !Number(project.has_gallery));
+        delete project.has_gallery;
 
         return {
             ...project,
@@ -76,6 +78,13 @@ module.exports = {
             images,
             tags
         };
+    },
+
+    async getPublishedCover(slug: string) {
+        return executeQuerySingle(
+            'SELECT slug, is_published, featured_image FROM projects WHERE slug = ? AND is_published = 1',
+            [slug]
+        );
     },
 
     async getPublishedViewTarget(slug: string) {

@@ -1,3 +1,4 @@
+import { mediaFailure } from '../uploads/managed';
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
@@ -709,6 +710,7 @@ router.put('/projects/slug/:slug',
             }
 
             const updateResult = await updateProjectBySlug(parsed.projectSlug, parsed.sanitizedData, req);
+            if (res.headersSent || res.destroyed) return;
             if (updateResult.error) return res.status(400).json({ success: false, message: updateResult.error });
             if (updateResult.notFound) {
                 return res.status(404).json({
@@ -723,6 +725,7 @@ router.put('/projects/slug/:slug',
                 data: updateResult.project
             });
         } catch (error) {
+            if (mediaFailure(res, error)) return;
             logger.error('프로젝트 수정 실패', buildErrorLog(error, req));
             res.status(500).json({
                 success: false,

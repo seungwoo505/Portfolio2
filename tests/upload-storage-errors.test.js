@@ -153,7 +153,7 @@ for (const { name, options, status, message } of [
     { name: '예상하지 않은 파일 필드', options: { field: 'other' }, status: 400, message: 'Unexpected field' },
     {
         name: '파일 크기 초과', options: { size: 1024 * 1024 + 1 }, status: 413,
-        message: '이미지 파일 크기는 1MB를 초과할 수 없습니다.'
+        message: '이미지 파일 크기는 1MiB를 초과할 수 없습니다.'
     }
 ]) {
     test(`이미지 업로드 ${name}의 기존 클라이언트 오류 응답을 보존한다`, async t => {

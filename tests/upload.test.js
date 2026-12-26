@@ -80,7 +80,7 @@ test('upload max file size falls back for invalid environment values', () => {
         clearRootModules(uploadModulePaths);
         const { uploadMaxFileSize } = require(resolveFromRoot(['utils', 'upload.ts']));
 
-        assert.equal(uploadMaxFileSize, 5 * 1024 * 1024);
+        assert.equal(uploadMaxFileSize, 20 * 1024 * 1024);
     } finally {
         if (previousValue === undefined) {
             delete process.env.UPLOAD_MAX_FILE_SIZE;

@@ -152,6 +152,7 @@ test('대표 기여 관리와 공개 응답 문서는 선택 개수와 관리용
 test('공개 API가 실제 기능별 분류에 연결되고 빈 분류는 없다', () => {
     const spec = getSpec();
     const publicTags = [
+        ['/public/media', 'Media'],
         ['/public/posts', 'Blog'], ['/public/projects', 'Projects'], ['/public/profile', 'Profile'],
         ['/public/settings', 'Settings'], ['/public/social-links', 'Social'], ['/public/skills', 'Skills'],
         ['/public/tags', 'Tags'], ['/public/experiences', 'Experiences'], ['/public/contact', 'Contact'],

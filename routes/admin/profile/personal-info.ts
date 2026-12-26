@@ -1,3 +1,5 @@
+import { imageInputLimit } from '../../../utils/upload/content';
+import { prepareContent, mediaFailure } from '../uploads/managed';
 import { validateTextFields } from '../../../utils/write-validation';
 
 const express = require('express');
@@ -296,12 +298,15 @@ router.put('/personal-info',
 
             const error = validateTextFields(body, {
                 name: 150, full_name: 150, title: 200, bio: 'text', about: 'longtext',
-                email: 255, phone: 50, location: 255, profile_image: 500, avatar_url: 500,
+                email: 255, phone: 50, location: 255, profile_image: imageInputLimit(body.profile_image, 500),
+                avatar_url: imageInputLimit(body.avatar_url, 500),
                 resume_url: 500, github_url: 500, linkedin_url: 500, twitter_url: 500, instagram_url: 500
             });
             if (error) return res.status(400).json({ success: false, message: error });
 
-            const profile = await PersonalInfo.update(body);
+            const saved = await prepareContent(req, res, 'profile', body);
+            if (!saved) return;
+            const profile = await PersonalInfo.update(saved);
             CacheUtils.invalidateResources('personal_info');
             res.json({
                 success: true,
@@ -309,6 +314,7 @@ router.put('/personal-info',
                 data: profile
             });
         } catch (error) {
+            if (mediaFailure(res, error)) return;
             logger.error('개인 정보 수정 실패', buildErrorLog(error, req));
             res.status(500).json({
                 success: false,

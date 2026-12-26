@@ -1,3 +1,4 @@
+import { imageInputLimit } from '../../../utils/upload/content';
 import { isCalendarDate, normalizeDisplayOrder, normalizeFlags, validateTextFields } from '../../../utils/write-validation';
 const { getTagNamesError } = require('../../../utils/tag-names');
 
@@ -17,6 +18,14 @@ const validateProjectFields = (body: ProjectPayload): string | null => {
     if (body.start_date && body.end_date && body.start_date > body.end_date) {
         return '종료일은 시작일보다 빠를 수 없습니다.';
     }
+    if (body.images !== undefined) {
+        if (!Array.isArray(body.images) || body.images.length > 30 || body.images.some(image =>
+            !image || typeof image.image_url !== 'string' || !image.image_url.trim() ||
+            image.image_url.length > 4096 || (image.alt_text != null &&
+                (typeof image.alt_text !== 'string' || image.alt_text.length > 255)))) {
+            return '갤러리 이미지 주소와 설명을 확인해 주세요. 최대 30장까지 저장할 수 있습니다.';
+        }
+    }
     const flagError = normalizeFlags(body, ['is_published', 'is_featured', 'is_ongoing']);
     if (flagError) return flagError;
     if (body.status !== undefined && body.is_ongoing !== undefined && body.is_ongoing !== (body.status === 'in_progress')) {
@@ -24,7 +33,8 @@ const validateProjectFields = (body: ProjectPayload): string | null => {
     }
     return getTagNamesError(body.tags)
         || validateTextFields(body, {
-            title: 200, thumbnail_image: 255, featured_image: 3000, demo_url: 500, project_url: 500, github_url: 500,
+            title: 200, thumbnail_image: imageInputLimit(body.thumbnail_image, 255),
+            featured_image: imageInputLimit(body.featured_image, 3000), demo_url: 500, project_url: 500, github_url: 500,
             description: 'text', excerpt: 'text', meta_description: 'text', meta_keywords: 'text',
             detailed_description: 'longtext', content: 'longtext', content_html: 'longtext', content_text: 'longtext'
         })

@@ -19,7 +19,7 @@ type UploadError = Error & {
 
 type MulterCallback = (error: UploadError | null, value?: string | boolean) => void;
 
-const defaultUploadMaxFileSize = 5 * 1024 * 1024;
+const defaultUploadMaxFileSize = 20 * 1024 * 1024;
 const uploadMaxFileSize = parseIntegerEnv(process.env.UPLOAD_MAX_FILE_SIZE, {
     fallback: defaultUploadMaxFileSize,
     min: 1024 * 1024,
@@ -73,6 +73,13 @@ const upload = multer({
     }
 });
 
+const managedUpload = multer({
+    defParamCharset: 'utf8',
+    storage: multer.memoryStorage(),
+    fileFilter,
+    limits: { fileSize: uploadMaxFileSize, files: 1, fields: 0 }
+});
+
 const sendUploadError = (res: Response, error: UploadError) => {
     if (error instanceof multer.MulterError) {
         if (error.code === 'LIMIT_UNEXPECTED_FILE') {
@@ -80,7 +87,7 @@ const sendUploadError = (res: Response, error: UploadError) => {
         }
         const sizeLimitExceeded = error.code === 'LIMIT_FILE_SIZE';
         return sendError(res, sizeLimitExceeded ? 413 : 400, sizeLimitExceeded
-            ? `이미지 파일 크기는 ${Math.floor(uploadMaxFileSize / 1024 / 1024)}MB를 초과할 수 없습니다.`
+            ? `이미지 파일 크기는 ${Math.floor(uploadMaxFileSize / 1024 / 1024)}MiB를 초과할 수 없습니다.`
             : error.message || '이미지 업로드 요청이 올바르지 않습니다.');
     }
 
@@ -107,7 +114,8 @@ const sendUploadError = (res: Response, error: UploadError) => {
 };
 
 const uploadImage = (req: Request, res: Response, next: NextFunction) => {
-    upload.single('image')(req, res, (error: UploadError | undefined) => {
+    const handler = res.locals.managedImage ? managedUpload : upload;
+    handler.single('image')(req, res, (error: UploadError | undefined) => {
         if (!error) {
             return next();
         }

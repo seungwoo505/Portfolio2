@@ -13,6 +13,7 @@ const interestsRoutes = require('./interests');
 
 const router: Router = express.Router();
 
+router.use(require('./media'));
 router.use(profileRoutes);
 router.use(contactRoutes);
 router.use(require('./visits'));

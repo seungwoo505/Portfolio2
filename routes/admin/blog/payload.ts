@@ -1,3 +1,4 @@
+import { imageInputLimit } from '../../../utils/upload/content';
 import type { Request } from 'express';
 import { normalizeFlags, validateTextFields } from '../../../utils/write-validation';
 const { getTagNamesError } = require('../../../utils/tag-names');
@@ -38,7 +39,7 @@ const normalizeBlogContentFields = (body: BlogPayload): BlogPayload => {
 const validateBlogFields = (body: BlogPayload) => (
     getTagNamesError(body.tags)
     || validateTextFields(body, {
-        title: 300, meta_title: 300, featured_image: 500, content: 'longtext', content_text: 'longtext',
+        title: 300, meta_title: 300, featured_image: imageInputLimit(body.featured_image, 500), content: 'longtext', content_text: 'longtext',
         content_html: 'longtext', excerpt: 'text', meta_description: 'text', meta_keywords: 'text'
     })
     || normalizeFlags(body, ['is_published', 'is_featured'])

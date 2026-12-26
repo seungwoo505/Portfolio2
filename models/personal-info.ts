@@ -1,3 +1,4 @@
+import { syncImages } from './media';
 const { executeQuerySingle, executeConnectionQuery, executeConnectionQuerySingle } = require('./db-utils');
 const { withPersonalInfoWriteLock } = require('./personal-info-lock');
 
@@ -69,9 +70,13 @@ const PersonalInfo = {
     async update(data) {
         const normalized = normalizeProfileInput(data);
         return await withPersonalInfoWriteLock(async connection => {
-            const getCurrent = async () => formatProfile(await executeConnectionQuerySingle(
-                connection, 'SELECT * FROM personal_info ORDER BY id DESC LIMIT 1'
-            ));
+            const getCurrent = async () => {
+                const record: Record<string, any> | null = formatProfile(await executeConnectionQuerySingle(
+                    connection, 'SELECT * FROM personal_info ORDER BY id DESC LIMIT 1'
+                ));
+                if (record && normalized.avatar_url !== undefined) await syncImages(connection, 'profile', record.id, record);
+                return record;
+            };
             const existingData = await executeConnectionQuerySingle(
                 connection, 'SELECT id FROM personal_info ORDER BY id DESC LIMIT 1'
             );

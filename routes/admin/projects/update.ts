@@ -1,3 +1,4 @@
+import { prepareContent } from '../uploads/managed';
 import type { Request } from 'express';
 const { validateProjectFields } = require('./payload');
 
@@ -32,8 +33,7 @@ const {
     logger,
     normalizeProjectContentFields,
     parseSlugParam,
-    trimStringFields,
-    verboseDebug
+    trimStringFields
 } = require('./common');
 
 const parseProjectUpdateRequest = (req: Request): ProjectUpdateParseResult => {
@@ -50,7 +50,6 @@ const parseProjectUpdateRequest = (req: Request): ProjectUpdateParseResult => {
     const body = trimStringFields(getPlainBody(req), ['title', 'description']);
     const error = validateProjectFields(body);
     if (error) return { error: { statusCode: 400, message: error } };
-    verboseDebug('projectSlug:', projectSlug);
 
     if (Object.keys(body).length === 0) {
         return {
@@ -81,9 +80,6 @@ const parseProjectUpdateRequest = (req: Request): ProjectUpdateParseResult => {
     }
 
     const sanitizedData = normalizeProjectContentFields(body, { partial: true });
-    verboseDebug('프로젝트 수정 - 원본 데이터:', body);
-    verboseDebug('프로젝트 수정 - 정규화된 데이터:', sanitizedData);
-    verboseDebug('프로젝트 수정 - undefined 값이 있는지 확인:', Object.values(sanitizedData).some(v => v === undefined));
 
     return {
         projectSlug,
@@ -96,31 +92,25 @@ const updateProjectBySlug = async (
     sanitizedData: ProjectPayload,
     req: Request
 ): Promise<ProjectUpdateResult> => {
-    verboseDebug('Projects.getBySlug 호출 시작');
     const existingProject = await Projects.getBySlug(projectSlug);
-    verboseDebug('Projects.getById 결과:', existingProject);
 
     if (!existingProject) {
-        verboseDebug('프로젝트를 찾을 수 없음');
         return {
             notFound: true
         };
     }
-    verboseDebug('프로젝트 존재 확인 완료');
-
-    verboseDebug('Projects.update 호출 시작');
-    verboseDebug('projectSlug:', projectSlug);
-    verboseDebug('sanitizedData:', sanitizedData);
 
     try {
-        const updatedProject = await Projects.update(existingProject.id, sanitizedData);
-        verboseDebug('Projects.update 성공:', updatedProject);
+        const saved = await prepareContent(req, req.res, 'project', sanitizedData);
+        if (!saved) return { error: '요청이 만료되었습니다.' };
+        const updatedProject = await Projects.update(existingProject.id, saved);
         CacheUtils.invalidateResources('projects', 'tags');
 
         return {
             project: updatedProject
         };
     } catch (updateError) {
+        if (updateError.code === 'INVALID_MEDIA') throw updateError;
         if (updateError.code === 'INVALID_PROJECT_DATES') return { error: updateError.message };
         logger.error('프로젝트 업데이트 실패', buildErrorLog(updateError, req));
         throw updateError;

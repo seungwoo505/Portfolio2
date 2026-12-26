@@ -63,6 +63,16 @@ server.listen(port, bindHost, () => {
             if (server.listening) setTimeout(clean, 60_000).unref();
         };
         void clean();
+        const cleanImages = async () => {
+            try {
+                const removed = await require('./models/media-cleanup').cleanupImages();
+                if (removed) logger.info('7일 지난 미사용 이미지 정리', { removed });
+            } catch {
+                logger.error('미사용 이미지 정리 실패');
+            }
+            if (server.listening) setTimeout(cleanImages, 15 * 60_000).unref();
+        };
+        void cleanImages();
     }
     logger.info(`포트폴리오 서버가 포트 ${port}에서 실행 중입니다`);
     logger.info(`데이터베이스: ${process.env.DB_HOST}의 ${process.env.DB_SCHEMA}`);

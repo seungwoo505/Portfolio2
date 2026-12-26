@@ -1,3 +1,5 @@
+import { syncImages } from '../media';
+import { referencedFiles } from '../../utils/upload/content';
 const {
     createQueryContext,
     createUniqueSlug,
@@ -8,6 +10,16 @@ const {
 const { normalizeTagNames } = require('../../utils/tag-names');
 const { withSlugRetry } = require('../../utils/slug');
 const { requireCreatedRecord } = require('../db-utils/created-record');
+
+const replaceImages = async (db, projectId, images) => {
+    if (images === undefined) return;
+    await db.query('DELETE FROM project_images WHERE project_id = ?', [projectId]);
+    if (images.length) {
+        await db.query('INSERT INTO project_images (project_id, image_url, alt_text, display_order) VALUES ' +
+            images.map(() => '(?, ?, ?, ?)').join(', '),
+            images.flatMap((image, index) => [projectId, image.image_url.trim(), image.alt_text?.trim() || null, index]));
+    }
+};
 
 const serializeContentJson = (value) => {
     if (value === undefined || value === null || value === '') {
@@ -81,6 +93,8 @@ module.exports = {
                 await this.updateTags(projectId, normalizedTags, db);
             }
 
+            await replaceImages(db, projectId, data.images);
+            if (referencedFiles('project', data).size) await syncImages(connection, 'project', projectId, data);
             return returnRecord ? requireCreatedRecord(await this.getById(projectId, db)) : projectId;
         }));
     },
@@ -102,12 +116,15 @@ module.exports = {
 
         return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
-            // 한쪽 날짜만 바뀔 때는 동시에 들어온 다른 수정까지 반영해 검사한다.
-            if ((start_date && end_date === undefined) || (end_date && start_date === undefined)) {
+            const updateImages = ['content', 'content_json', 'content_html', 'detailed_description', 'featured_image', 'thumbnail_image', 'images']
+                .some(field => hasOwn(data, field));
+            const checkDates = (start_date && end_date === undefined) || (end_date && start_date === undefined);
+            // 슬러그 중복 조회로 읽기 시점이 고정되기 전에 같은 프로젝트의 갤러리·본문 수정을 직렬화한다.
+            if (checkDates || updateImages) {
                 const previous = await db.querySingle('SELECT start_date, end_date FROM projects WHERE id = ? FOR UPDATE', [id]);
                 const start = start_date ?? previous?.start_date;
                 const end = end_date ?? previous?.end_date;
-                if (start && end && start > end) {
+                if (checkDates && start && end && start > end) {
                     throw Object.assign(new Error('종료일은 시작일보다 빠를 수 없습니다.'), { code: 'INVALID_PROJECT_DATES' });
                 }
             }
@@ -181,7 +198,10 @@ module.exports = {
             if (hasOwn(data, 'tags')) {
                 await this.updateTags(id, normalizedTags, db);
             }
-            return await this.getById(id, db);
+            await replaceImages(db, id, data.images);
+            const record = await this.getById(id, db);
+            if (record && updateImages) await syncImages(connection, 'project', id, record);
+            return record;
         });
     },
 
@@ -194,10 +214,12 @@ module.exports = {
         await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
 
+            await db.querySingle('SELECT id FROM projects WHERE id = ? FOR UPDATE', [id]);
             await db.query('DELETE FROM project_skills WHERE project_id = ?', [id]);
             await db.query('DELETE FROM project_images WHERE project_id = ?', [id]);
             await db.query("DELETE FROM tag_usage WHERE content_type = 'project' AND content_id = ?", [id]);
             await db.query('DELETE FROM projects WHERE id = ?', [id]);
+            await syncImages(connection, 'project', id);
             await db.query('UPDATE tags t LEFT JOIN (SELECT tag_id, COUNT(*) cnt FROM tag_usage GROUP BY tag_id) u ON t.id = u.tag_id SET t.usage_count = COALESCE(u.cnt, 0)');
         });
     }

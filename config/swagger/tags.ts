@@ -1,5 +1,9 @@
 const swaggerTags = [
     {
+        name: "Media",
+        description: "공개 이미지 제공 정보"
+    },
+    {
         name: "Visits",
         description: "공개 페이지 방문 기록"
     },

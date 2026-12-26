@@ -261,10 +261,10 @@ router.use('/projects', preventContentCaching);
  *     parameters:
  *       - in: query
  *         name: projection
- *         description: detail은 화면에서 사용하지 않는 편집 원본과 갤러리, 중복 설명을 생략합니다.
+ *         description: detail은 편집 원본과 비어 있는 갤러리, 중복 설명을 생략합니다. cover는 표지 확인용으로 slug, is_published, featured_image만 반환합니다.
  *         schema:
  *           type: string
- *           enum: [detail]
+ *           enum: [detail, cover]
  *       - in: path
  *         name: slug
  *         required: true
@@ -597,6 +597,11 @@ router.get('/projects/:slug', async (req: Request, res: Response) => {
             return badRequest(res, '유효한 slug가 필요합니다.');
         }
 
+        if (req.query.projection === 'cover') {
+            const cover = await Projects.getPublishedCover(slug);
+            return cover ? sendSuccess(res, cover) : notFound(res, '프로젝트를 찾을 수 없습니다.');
+        }
+
         const compact = req.query.projection === 'detail';
         const data = compact ? await Projects.getBySlug(slug, true) : await Projects.getBySlug(slug);
 
@@ -606,6 +611,7 @@ router.get('/projects/:slug', async (req: Request, res: Response) => {
 
         if (compact) {
             const { content_json, images, long_description, ...detail } = data;
+            if (images?.length) detail.images = images;
             return sendSuccess(res, publicContentDates(detail));
         }
         return sendSuccess(res, publicContentDates(data));

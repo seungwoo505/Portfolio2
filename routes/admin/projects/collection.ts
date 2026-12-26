@@ -1,3 +1,4 @@
+import { prepareContent, mediaFailure } from '../uploads/managed';
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
@@ -15,8 +16,7 @@ const {
     parsePagination,
     requirePermission,
     toOptionalBoolean,
-    trimStringFields,
-    verboseDebug
+    trimStringFields
 } = require('./common');
 
 const router: Router = express.Router();
@@ -703,11 +703,9 @@ router.post('/projects',
 
             const sanitizedData = normalizeProjectContentFields(body);
 
-            verboseDebug('원본 데이터:', body);
-            verboseDebug('정규화된 데이터:', sanitizedData);
-            verboseDebug('undefined 값이 있는지 확인:', Object.values(sanitizedData).some(v => v === undefined));
-
-            const newProject = await Projects.create(sanitizedData, { returnRecord: true });
+            const saved = await prepareContent(req, res, 'project', sanitizedData);
+            if (!saved) return;
+            const newProject = await Projects.create(saved, { returnRecord: true });
             CacheUtils.invalidateResources('projects', 'tags');
 
             res.status(201).json({
@@ -716,6 +714,7 @@ router.post('/projects',
                 data: newProject
             });
         } catch (error) {
+            if (mediaFailure(res, error)) return;
             logger.error('프로젝트 생성 실패', buildErrorLog(error, req));
             res.status(500).json({
                 success: false,

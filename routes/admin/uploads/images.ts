@@ -4,26 +4,6 @@ const {
     isSafeUploadedImageFilename
 } = require('../../../utils/upload');
 
-const buildUploadedImageLog = (file) => ({
-    originalName: file.originalname,
-    filename: file.filename,
-    size: file.size,
-    mimetype: file.mimetype,
-    path: file.path
-});
-
-const buildUploadedImageData = (req) => {
-    const baseUrl = req.protocol + '://' + req.get('host');
-    const imageUrl = `${baseUrl}/uploads/images/${req.file.filename}`;
-
-    return {
-        url: imageUrl,
-        filename: req.file.filename,
-        originalName: req.file.originalname,
-        size: req.file.size
-    };
-};
-
 const deleteUploadedImage = async (filename) => {
     if (!isSafeUploadedImageFilename(filename)) {
         return {
@@ -55,8 +35,6 @@ const deleteUploadedImage = async (filename) => {
 };
 
 module.exports = {
-    buildUploadedImageData,
-    buildUploadedImageLog,
     deleteUploadedImage
 };
 export {};

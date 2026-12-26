@@ -1,3 +1,5 @@
+import { syncImages } from '../media';
+import { imageSettings } from '../../utils/upload/content';
 const {
     createQueryContext,
     defaultQueryContext,
@@ -79,6 +81,7 @@ module.exports = {
                     config.description,
                     db
                 );
+                if (imageSettings.includes(key)) await syncImages(connection, 'settings', key, { [key]: { value: normalized.value } });
                 updatedSettings.push(setting);
             }
 

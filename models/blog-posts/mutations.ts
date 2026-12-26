@@ -1,3 +1,5 @@
+import { syncImages } from '../media';
+import { referencedFiles } from '../../utils/upload/content';
 import { currentPublicationTime } from '../../utils/content-dates';
 
 const {
@@ -66,6 +68,7 @@ module.exports = {
                 await this.updateTags(result.insertId, normalizedTags, db);
             }
 
+            if (referencedFiles('blog', data).size) await syncImages(connection, 'blog', result.insertId, data);
             return returnRecord ? requireCreatedRecord(await this.getById(result.insertId, db)) : result.insertId;
         }));
     },
@@ -84,6 +87,8 @@ module.exports = {
 
         return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
+            const updateImages = ['content', 'content_json', 'content_html', 'featured_image'].some(field => Object.hasOwn(data, field));
+            if (updateImages) await db.querySingle('SELECT id FROM blog_posts WHERE id = ? FOR UPDATE', [id]);
             let finalSlug = null;
             const updateFields = [];
             const updateValues = [];
@@ -143,7 +148,11 @@ module.exports = {
             if (tags !== undefined) {
                 await this.updateTags(id, normalizedTags, db);
             }
-            return await this.getById(id, db);
+            const record = await this.getById(id, db);
+            if (record && updateImages) {
+                await syncImages(connection, 'blog', id, record);
+            }
+            return record;
         });
     },
 
@@ -156,8 +165,10 @@ module.exports = {
         await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
 
+            await db.querySingle('SELECT id FROM blog_posts WHERE id = ? FOR UPDATE', [id]);
             await db.query("DELETE FROM tag_usage WHERE content_type = 'blog_post' AND content_id = ?", [id]);
             await db.query('DELETE FROM blog_posts WHERE id = ?', [id]);
+            await syncImages(connection, 'blog', id);
             await db.query('UPDATE tags t LEFT JOIN (SELECT tag_id, COUNT(*) cnt FROM tag_usage GROUP BY tag_id) u ON t.id = u.tag_id SET t.usage_count = COALESCE(u.cnt, 0)');
         });
     },
