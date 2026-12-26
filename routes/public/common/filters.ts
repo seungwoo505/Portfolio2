@@ -17,6 +17,14 @@ function projectionOptions(query: ParsedQs) {
     return { error: 'filter는 이름으로 구성된 JSON 배열이어야 합니다.' };
 }
 
+function listOrder(query: ParsedQs, fallback: string) {
+    if (query.projection === 'cards' || query.projection === 'body') {
+        const sort = toStringValue(query.sort).trim().toLowerCase();
+        fallback = sort === 'title' || sort === 'display_order' ? 'asc' : 'desc';
+    }
+    return toStringValue(query.order, fallback);
+}
+
 const buildProjectFilters = (query: ParsedQs) => {
     const featured = toOptionalBoolean(query.featured);
     if (!featured.isValid) {
@@ -49,7 +57,7 @@ const buildProjectFilters = (query: ParsedQs) => {
         featured: featured.value,
         status: 'published',
         sort: toStringValue(query.sort, query.projection === 'cards' ? 'created_at' : 'display_order'),
-        order: toStringValue(query.order, 'asc'),
+        order: listOrder(query, 'asc'),
         published_only: true
     };
 };
@@ -78,7 +86,7 @@ const buildPostFilters = (query: ParsedQs) => {
         featured: featured.value,
         status: 'published',
         sort: toStringValue(query.sort, 'published_at'),
-        order: toStringValue(query.order, 'desc'),
+        order: listOrder(query, 'desc'),
         published_only: true
     };
 };

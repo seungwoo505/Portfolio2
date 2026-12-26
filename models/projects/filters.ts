@@ -119,9 +119,10 @@ const appendProjectFilterConditions = (normalizedFilters) => {
 
 const buildProjectOrderClause = ({ sort, order, projection }) => {
     if (projection === 'cards' || projection === 'body') {
-        if (sort === 'created_at') return 'ORDER BY p.created_at DESC, p.is_featured DESC, p.id DESC';
+        const direction = order.toUpperCase();
+        if (sort === 'created_at') return `ORDER BY p.created_at ${direction}, p.is_featured DESC, p.id DESC`;
         const primary = sort === 'display_order' ? 'COALESCE(p.display_order, 0) ASC, '
-            : sort === 'view_count' ? 'COALESCE(p.view_count, 0) DESC, ' : '';
+            : sort === 'view_count' ? `COALESCE(p.view_count, 0) ${direction}, ` : '';
         return `ORDER BY ${primary}p.is_featured DESC, p.created_at DESC, p.id DESC`;
     }
     if (sort === 'display_order') {

@@ -96,11 +96,10 @@ const appendBlogFilterConditions = (normalizedFilters) => {
 
 const buildBlogOrderClause = ({ sort, order, projection }) => {
     if (projection === 'cards' || projection === 'body') {
-        const date = 'bp.public_sort_time DESC';
-        const tie = 'bp.is_featured DESC, bp.id DESC';
-        if (sort === 'published_at') return `ORDER BY ${date}, ${tie}`;
-        const primary = sort === 'title' ? '' : `COALESCE(bp.${sort}, 0) DESC, `;
-        return `ORDER BY ${primary}bp.is_featured DESC, ${date}, bp.id DESC`;
+        const direction = order.toUpperCase();
+        if (sort === 'published_at') return `ORDER BY bp.public_sort_time ${direction}, bp.is_featured DESC, bp.id DESC`;
+        const primary = sort === 'title' ? '' : `COALESCE(bp.${sort}, 0) ${direction}, `;
+        return `ORDER BY ${primary}bp.is_featured DESC, bp.public_sort_time DESC, bp.id DESC`;
     }
     return `ORDER BY bp.is_featured DESC, bp.${sort} ${order.toUpperCase()}, bp.id DESC`;
 };
