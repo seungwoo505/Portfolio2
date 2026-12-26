@@ -28,7 +28,6 @@ JS
   npm ci --include=dev --include=optional
   export NEXT_PUBLIC_API_URL=https://api.noonday.io
   export INTERNAL_API_URL="$BUILD_API_URL" SERVER_PUBLIC_API_FALLBACK_URL="$BUILD_API_URL"
-  npm run prepare:covers --if-present
   npm run build
   npm run prepare:images --if-present
 )

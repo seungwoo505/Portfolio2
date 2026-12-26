@@ -28,6 +28,32 @@ type Kind = 'project' | 'blog' | 'profile' | 'settings';
 type Change = { start: number, end: number, text: string };
 type Replace = (url: string) => string;
 
+function srcsetImages(value: string, replace: Replace) {
+    const changes: Change[] = [];
+    const space = /[\t\n\f\r ]/;
+    let i = 0;
+    while (i < value.length) {
+        while (i < value.length && (space.test(value[i]) || value[i] === ',')) i++;
+        if (i === value.length) break;
+        const start = i;
+        // 주소 안에도 쉼표가 올 수 있다. 공백 앞의 끝 쉼표나 크기 지정자 다음 쉼표만 구분자다.
+        while (i < value.length && !space.test(value[i])) i++;
+        let end = i;
+        while (value[end - 1] === ',') end--;
+        const url = value.slice(start, end);
+        const text = replace(url);
+        if (text !== url) changes.push({ start, end, text });
+        if (end !== i) continue;
+        let inParens = false;
+        while (i < value.length) {
+            const char = value[i++];
+            if (char === ',' && !inParens) break;
+            if (char === '(' || char === ')') inParens = char === '(';
+        }
+    }
+    return applyChanges(value, changes);
+}
+
 function htmlImages(source: string, replace: Replace) {
     if (!/<(?:img|source)[\s/>]/i.test(source)) return source;
     const { parseFragment } = require('parse5');
@@ -42,7 +68,7 @@ function htmlImages(source: string, replace: Replace) {
             if (name !== 'src' && name !== 'srcset' && !(node.tagName === 'img' && name === 'data-url')) continue;
             const loc = node.sourceCodeLocation?.attrs?.[name];
             if (!loc) continue;
-            const next = name !== 'srcset' ? replace(value) : value.replace(/(^|,\s*)([^\s,]+)/g, (_, sep, url) => sep + replace(url));
+            const next = name === 'srcset' ? srcsetImages(value, replace) : replace(value);
             if (next === value) continue;
             const attr = source.slice(loc.startOffset, loc.endOffset);
             const prefix = attr.match(/^[^=]+=\s*["']?/)?.[0];

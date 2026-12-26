@@ -112,6 +112,25 @@ test('BlockNote의 두 이미지 속성과 전용 참조 정의에 외부 URL을
     assert.equal(links.content, '[글][a] ![사진](' + src + ')\n\n[a]: ' + external);
 });
 
+test('srcset의 공백과 쉼표가 있는 주소를 구분하고 각 후보의 사용처를 추적한다', async () => {
+    const first = 'https://images.example/fit,480.png';
+    const second = 'https://images.example/fit,960.png';
+    const target = 'https://noonday.io/api/media/' + 'b'.repeat(64) + '.png';
+    const html = '<picture><source srcset="  ' + first + ' 480w,\n' + second + ' 960w">' +
+        '<img srcset="' + first + ', ' + second + ' 2x" src="/images/photo.png"></picture>';
+    const input = { content_html: html + '<a href="' + first + '">참조</a>' };
+    const calls = [];
+    const result = await rewriteImages('blog', input, async url => {
+        calls.push(url);
+        return url === first ? src : target;
+    });
+    assert.deepEqual(calls.sort(), [first, second]);
+    assert.equal(result.content_html, html.replaceAll(first, src).replaceAll(second, target) +
+        '<a href="' + first + '">참조</a>');
+    assert.deepEqual(referencedFiles('blog', result), new Set([file, target.split('/').pop()]));
+    await rewriteImages('blog', result, () => assert.fail('자체 주소는 다시 받지 않는다'));
+});
+
 
 test('애니메이션은 원본을 수정하지 않고 음성 없는 빠른 시작 MP4로도 저장한다', {
     skip: !process.env.FFMPEG_PATH && require('node:child_process').spawnSync('ffmpeg', ['-version']).status !== 0
