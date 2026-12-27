@@ -29,10 +29,21 @@ export async function inspectImage(original: Buffer, mime: string, allowed?: str
     const portrait = (info.autoOrient?.height || frameHeight) > (info.autoOrient?.width || width);
     const extension = format === 'jpeg' ? 'jpg' : format;
     const filename = sha + (portrait ? '-p.' : '.') + extension;
-    return { sha, filename, original, animated: format === 'gif' && frames > 1 };
+    const animated = format === 'gif' && frames > 1;
+    const delays = animated ? Array.from({ length: frames }, (_, i) => {
+        const ms = info.delay?.[i] ?? 100;
+        return ms < 20 ? 100 : ms;
+    }) : undefined;
+    return { sha, filename, original, animated, delays };
 }
 
 export type OriginalImage = Awaited<ReturnType<typeof inspectImage>>;
+
+export function prepareStream(data: OriginalImage) {
+    return makeVideo(data.original, data.delays).catch(() => {
+        throw imageError('GIF의 빠른 재생용 영상을 만들지 못했습니다. 기존 이미지는 유지됩니다.', 422);
+    });
+}
 
 export async function prepareImage(data: OriginalImage, quality = 6) {
     const { original, filename } = data;
@@ -48,7 +59,8 @@ export async function prepareImage(data: OriginalImage, quality = 6) {
     const video = data.animated ? await makeVideo(original).catch(() => {
         throw imageError('GIF 재생용 동영상을 만들지 못했습니다. 기존 이미지는 유지됩니다.', 422);
     }) : undefined;
-    return { ...data, preview, compressed, video };
+    const stream = data.animated ? await prepareStream(data) : undefined;
+    return { ...data, preview, compressed, video, stream };
 }
 
 export type PreparedImage = Awaited<ReturnType<typeof prepareImage>>;

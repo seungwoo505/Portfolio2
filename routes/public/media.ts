@@ -41,6 +41,10 @@ const router = Router();
  *                     video_sha256:
  *                       type: string
  *                       nullable: true
+ *                     stream_sha256:
+ *                       type: string
+ *                       nullable: true
+ *                       description: 앞 조각부터 재생하는 무음 MP4의 SHA-256
  *       '404':
  *         description: 공개 이미지가 아님
  *         content:

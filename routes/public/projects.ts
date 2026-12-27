@@ -261,7 +261,7 @@ router.use('/projects', preventContentCaching);
  *     parameters:
  *       - in: query
  *         name: projection
- *         description: detail은 편집 원본과 비어 있는 갤러리, 중복 설명을 생략합니다. cover는 표지 확인용으로 slug, is_published, featured_image만 반환합니다.
+ *         description: detail은 자체 표지의 원본 크기(바이트)를 포함하고 편집 원본과 비어 있는 갤러리, 중복 설명을 생략합니다. cover는 표지 확인용으로 slug, is_published, featured_image만 반환합니다.
  *         schema:
  *           type: string
  *           enum: [detail, cover]
@@ -316,6 +316,10 @@ router.use('/projects', preventContentCaching);
  *                         long_description:
  *                           type: string
  *                           nullable: true
+ *                         featured_image_bytes:
+ *                           type: integer
+ *                           nullable: true
+ *                           description: detail에서만 제공하며 자체 표지가 아니면 null입니다.
  *                         featured:
  *                           type: boolean
  *                         is_featured:

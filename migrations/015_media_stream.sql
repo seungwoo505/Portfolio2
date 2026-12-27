@@ -1,0 +1,2 @@
+ALTER TABLE media_files
+    ADD COLUMN IF NOT EXISTS stream_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER video_sha256;

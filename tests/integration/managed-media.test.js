@@ -32,7 +32,8 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         await admin.end();
         await fs.rm(root, { recursive: true, force: true });
     });
-    for (const name of ['001_schema.sql', '014_managed_images.sql', '014_managed_images.sql']) {
+    for (const name of ['001_schema.sql', '014_managed_images.sql', '014_managed_images.sql',
+        '015_media_stream.sql', '015_media_stream.sql']) {
         const ddl = await fs.readFile(require.resolve('../../migrations/' + name), 'utf8');
         for (const sql of ddl.split(';').filter(s => s.trim())) await pool.execute(sql);
     }
@@ -105,12 +106,36 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         const mp4 = await fs.readFile(join(dir, 'motion.mp4'));
         assert.equal((await file()).video_sha256, hash(mp4));
         assert.ok(mp4.includes('avc1'));
-        assert.equal((await fs.readdir(dir)).length, 4);
+        const stream = await fs.readFile(join(dir, 'stream.mp4'));
+        assert.ok(stream.includes('moof'));
+        assert.equal((await file()).stream_sha256, hash(stream));
+        assert.equal((await fs.readdir(dir)).length, 5);
         await metadata(404);
         const preview = '/admin/upload/image/' + filename + '/preview';
         await request(preview, 'GET', undefined, null, 401);
         await request(preview, 'GET', undefined, 'editor', 403);
         assert.match((await request(preview)).preview, /^data:image\/webp;base64,/);
+    });
+    await t.test('구버전과 손상된 조각 영상은 해당 파일만 복구하고 재등록과 동시 보정은 한 번만 처리한다', async () => {
+        const { ensureStream } = require('../../models/media');
+        const path = join(dir, 'stream.mp4');
+        const before = await file();
+        const state = async () => Promise.all(['original.gif', 'original.gif.br', 'preview.webp', 'motion.mp4']
+            .map(async name => (await fs.stat(join(dir, name), { bigint: true })).ino));
+        const keep = await state();
+        await query('UPDATE media_files SET stream_sha256 = NULL WHERE filename = ?', [filename]);
+        await fs.unlink(path);
+        const results = await Promise.all([ensureStream(filename), ensureStream(filename)]);
+        assert.equal(results.filter(Boolean).length, 1);
+        assert.deepEqual(await file(), before);
+        await fs.writeFile(path, '손상');
+        await Promise.all([upload(gif), upload(gif)]);
+        assert.equal(hash(await fs.readFile(path)), before.stream_sha256);
+        const identity = (await fs.stat(path, { bigint: true })).ino;
+        await upload(gif);
+        assert.equal((await fs.stat(path, { bigint: true })).ino, identity);
+        assert.deepEqual(await state(), keep);
+        await metadata(404);
     });
     let id;
     const project = '/admin/projects/slug/media-project';
@@ -126,7 +151,9 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         assert.deepEqual(row.images.map(image => image.image_url), [url, url]);
         assert.equal((await file()).unused_since, null);
         assert.equal((await metadata(200)).filename, filename);
+        assert.equal((await metadata(200)).stream_sha256, hash(await fs.readFile(join(dir, 'stream.mp4'))));
         const detail = await request('/public/projects/media-project?projection=detail');
+        assert.equal(detail.featured_image_bytes, gif.length);
         assert.deepEqual(detail.images.map(image => image.image_url), [url, url]);
         assert.ok(!JSON.stringify(detail).includes('.example'));
         assert.ok(!JSON.stringify(await request(project)).includes('.example'));
@@ -186,6 +213,7 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         const advance = age => query('UPDATE media_files SET unused_since = UTC_TIMESTAMP(6) - INTERVAL ? SECOND WHERE filename = ?', [age, filename]);
         await advance(604799);
         assert.equal(await cleanupImages(), 0);
+        assert.ok(await fs.stat(join(dir, 'stream.mp4')));
         await request('/admin/personal-info', 'PUT', { avatar_url: url });
         assert.equal((await file()).unused_since, null);
         await request('/admin/personal-info', 'PUT', { avatar_url: '' });

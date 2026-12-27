@@ -26,6 +26,7 @@ test('원본의 모든 바이트를 유지하고 첫 프레임과 전송용 압�
         assert.equal(data.filename, sha + '-p.' + (format === 'jpeg' ? 'jpg' : format));
         assert.deepEqual(raw, data.original);
         assert.equal((await sharp(data.preview).metadata()).format, 'webp');
+        assert.equal(data.stream, undefined);
         if (format === 'gif') assert.deepEqual(brotliDecompressSync(data.compressed), raw);
         else assert.equal(data.compressed, undefined);
     }
@@ -145,6 +146,12 @@ test('애니메이션은 원본을 수정하지 않고 음성 없는 빠른 시�
     assert.ok(image.video.indexOf('moov') > 4 && image.video.indexOf('moov') < image.video.indexOf('mdat'));
     assert.ok(image.video.includes('avc1'));
     assert.equal(image.video.includes('soun'), false);
+    assert.equal(image.video.includes('moof'), false);
+    assert.equal(image.stream.indexOf('ftyp'), 4);
+    assert.ok(image.stream.indexOf('moov') < image.stream.indexOf('moof'));
+    assert.ok(image.stream.indexOf('moof') < image.stream.indexOf('mdat'));
+    assert.ok(image.stream.subarray(0, 1024).includes('avcC'));
+    assert.equal(image.stream.includes('soun'), false);
 });
 
 test('이미지로 시작하는 본문에서 자동으로 만든 요약·검색용 텍스트에 다운로드 주소를 남기지 않는다', async () => {

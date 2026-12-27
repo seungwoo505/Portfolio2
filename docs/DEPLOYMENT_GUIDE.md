@@ -6,6 +6,23 @@ API 설정을 바꿀 때는 Jenkins의 `Portfolio-ENV`를 실행합니다. DB �
 
 첫 배포와 NAS 빌드 API 전환 순서는 Portfolio2 작업 폴더의 `deploy/ansible/README.md`, Jenkins 등록 항목과 복구 절차는 `deploy/ansible/ENVIRONMENT.md`에 있습니다. 아래에는 API를 별도로 운영할 때 사용할 설정 예시를 정리했습니다.
 
+## GIF 경량 영상 도입과 복구
+
+1. `media_files`, `media_usage`, `schema_migrations`와 공유 저장소의 `uploads/images/.media`를 함께 백업합니다. 별도 DB에 복원해 행과 파일의 SHA-256을 확인합니다.
+2. API 전환 전에 [015_media_stream.sql](../migrations/015_media_stream.sql)을 적용하고 마이그레이션 이력을 확인합니다. 기존 파일은 새 열이 비어 있어도 정상 동작합니다.
+3. API를 배포하고 운영 API와 같은 앱 계정, 환경 변수, 공유 저장소와 FFmpeg를 사용하는 백엔드 디렉터리에서 실행합니다.
+
+```sh
+node --import tsx scripts/prepare-media-streams.ts
+node --import tsx scripts/prepare-media-streams.ts --apply
+```
+
+첫 명령은 해시가 없는 행을 집계합니다. 두 번째 명령은 파일별로 행을 잠그고 경량 영상이 없거나 해시가 다를 때만 원본을 검증해 `stream.mp4`를 만듭니다. 도중에 중단해도 다시 실행할 수 있습니다. 재실행 결과의 `created`가 0인지 확인합니다. 새 GIF 등록 시에는 두 영상이 자동으로 생성됩니다.
+
+4. 웹을 배포하고 공개 표지의 원본, 기존 `.motion.mp4`와 새 `.stream.mp4`를 각각 DB 해시와 대조합니다. 공개 여부는 모든 요청에서 재확인합니다. 마지막 참조가 사라진 뒤 7일이 지나면 두 영상도 함께 정리됩니다.
+
+문제가 생기면 웹부터 이전 릴리스로 복구하고 필요하면 API도 되돌립니다. 기존 API는 추가된 열을 읽지 않으므로 배포를 되돌릴 때 새 열과 공유 파일을 삭제할 필요가 없습니다. 미디어 데이터 자체를 복구할 때는 백업 이후의 등록·수정 내역을 먼저 대조합니다.
+
 ##  **배포 전 체크리스트**
 
 ###  **1. 의존성 확인**

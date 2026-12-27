@@ -12,7 +12,7 @@ const migrationNames = [
     '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
     '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql',
     '010_text_storage.ts', '011_visitor_stats.sql', '012_visitor_log_history.sql', '013_public_list_indexes.ts',
-    '014_managed_images.sql'
+    '014_managed_images.sql', '015_media_stream.sql'
 ];
 
 const createFixture = (t, { applied = [], failSql, columns = [], duplicate = false } = {}) => {
