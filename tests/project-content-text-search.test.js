@@ -36,6 +36,9 @@ const createSearchFixture = (t, useSqlite) => {
         database.exec(`
             INSERT INTO skills (id, name) VALUES (1, 'Node.js');
             INSERT INTO project_skills (project_id, skill_id) VALUES (1, 1);
+            INSERT INTO tags (id, name, slug) VALUES (1, 'React', 'react'), (2, 'React Native', 'react-native');
+            INSERT INTO tag_usage (content_type, content_id, tag_id)
+                VALUES ('post', 1, 1), ('project', 2, 1), ('project', 3, 1), ('project', 3, 2);
             INSERT INTO project_images (project_id, image_url, display_order) VALUES (1, '/uploads/project.png', 0);
         `);
     }
@@ -66,6 +69,14 @@ const createSearchFixture = (t, useSqlite) => {
     };
     return createModelFixture(['models', 'projects.ts'], { execute });
 };
+
+for (const [search, ids] of [['eAcT', [3]], ['node.js', [1]], ['Rea%', []]]) {
+    test('프로젝트 기술명 검색은 공개된 프로젝트만 중복 없이 집계한다 ' + search, { skip: !DatabaseSync }, async t => {
+        const { model } = createSearchFixture(t, true);
+        assert.deepEqual((await model.getWithFilters({ search })).map(row => row.id), ids);
+        assert.equal(await model.getCountWithFilters({ search }), ids.length);
+    });
+}
 
 for (const engine of DatabaseSync ? ['SQLite', 'Node20 호환 상태'] : ['Node20 호환 상태']) {
     test(`프로젝트 목록과 카운트는 content_text에만 있는 검색어를 찾고 공개 조건을 유지한다 [${engine}]`, async t => {

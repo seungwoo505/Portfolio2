@@ -19,7 +19,7 @@ test('진행 여부와 상태 중 하나만 입력해도 생성과 수정이 같
     }
 });
 
-test('프로젝트 목록과 개수 검색에 저장된 기본 설명을 포함한다', async () => {
+test('프로젝트 목록과 개수 검색에 기본 설명, 연결된 스킬과 프로젝트 태그를 포함한다', async () => {
     const fixture = createModelFixture(['models', 'projects.ts']);
     await fixture.model.getWithFilters({ search: '설명 검색' });
     await fixture.model.getCountWithFilters({ search: '설명 검색' });
@@ -28,7 +28,9 @@ test('프로젝트 목록과 개수 검색에 저장된 기본 설명을 포함�
     assert.equal(queries.length, 2);
     for (const query of queries) {
         assert.match(query.sql, /p\.description like \?/);
-        assert.equal(query.params.filter(value => value === '%설명 검색%').length, 8);
+        assert.match(query.sql, /s\.name like \?/);
+        assert.match(query.sql, /tu\.content_type = 'project'.*t\.name like \?/);
+        assert.equal(query.params.filter(value => value === '%설명 검색%').length, 10);
         assert.equal((query.sql.match(/\?/g) || []).length, query.params.length);
     }
 });
@@ -112,7 +114,7 @@ test('Projects.getWithFilters normalizes array query values', async () => {
     const listQuery = fixture.operations.find((operation) => operation.sql.startsWith('pool:select p.*'));
     assert.ok(listQuery);
     assert.equal(listQuery.sql.includes('order by p.is_featured desc, p.title desc'), true);
-    assert.deepEqual(listQuery.params, [0, 'backend', 'Node.js', ...Array(8).fill('%portfolio%'), 10, 0]);
+    assert.deepEqual(listQuery.params, [0, 'backend', 'Node.js', ...Array(10).fill('%portfolio%'), 10, 0]);
 });
 
 test('Projects.update can explicitly clear demo_url through project_url', async () => {

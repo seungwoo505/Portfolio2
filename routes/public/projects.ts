@@ -68,7 +68,7 @@ router.use('/projects', preventContentCaching);
  *       - in: query
  *         name: search
  *         required: false
- *         description: 제목, 요약, 설명, 본문, 기술 문자열에서 한글 초성 검색을 지원하며 %, _ 등의 기호는 문자 그대로 찾습니다.
+ *         description: 제목, 요약, 설명, 본문, 기술명(기술 문자열, 연결된 스킬과 프로젝트 태그)에서 한글 초성 검색을 지원하며 %, _ 등의 기호는 문자 그대로 찾습니다.
  *         schema:
  *           type: string
  *       - in: query

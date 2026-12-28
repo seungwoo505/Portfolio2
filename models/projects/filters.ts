@@ -107,8 +107,15 @@ const appendProjectFilterConditions = (normalizedFilters) => {
             'p.title', 'p.description', 'p.excerpt', 'p.short_description',
             'p.detailed_description', searchContent, 'p.content_text', 'p.technologies'
         ], normalizedFilters.search);
-        whereConditions.push(condition);
-        queryParams.push(...params);
+        const skill = matchContentColumns(['s.name'], normalizedFilters.search);
+        const tag = matchContentColumns(['t.name'], normalizedFilters.search);
+        whereConditions.push(`(${condition}
+            OR EXISTS (SELECT 1 FROM project_skills ps JOIN skills s ON s.id = ps.skill_id
+                WHERE ps.project_id = p.id AND ${skill.condition})
+            OR EXISTS (SELECT 1 FROM tag_usage tu JOIN tags t ON t.id = tu.tag_id
+                WHERE tu.content_type = 'project' AND tu.content_id = p.id AND ${tag.condition})
+        )`);
+        queryParams.push(...params, ...skill.params, ...tag.params);
     }
 
     return {
