@@ -21,6 +21,9 @@ test('점검 중에는 설정과 배포 확인 경로도 사적인 내용을 내
     assert.equal(await request('/posts'), 'next');
     flags.maintenance_mode = true;
     assert.deepEqual((await request('/settings')).data, { maintenance_mode: true });
+    flags.page_content = { maintenanceTitle: '점검 중', heroName: '비공개' };
+    assert.deepEqual((await request('/settings')).data, { maintenance_mode: true, page_content: { maintenanceTitle: '점검 중' } });
+    delete flags.page_content;
     assert.deepEqual((await request('/projects')).data, []);
     assert.equal((await request('/posts')).success, false);
     assert.equal(res.statusCode, 503);

@@ -1,3 +1,4 @@
+import { isContactEmail, mailSettings } from '../../../utils/editor-settings';
 const {
     CONTACT_DUPLICATE_TTL_SECONDS,
     CONTACT_RECENT_IP_MAX,
@@ -25,16 +26,16 @@ const CONTACT_FIELD_LABELS = {
 
 const normalizeContactField = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
 
-const isContactEmail = (email: string): boolean => /^(?=.{1,64}@)[a-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+\/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(email);
-
-const notifyContact = async (transport, inquiry) => {
+const notifyContact = async (transport, inquiry, settings) => {
     if (!transport) return;
     try {
+        const config = mailSettings(await settings.getValue('mail_settings'));
+        if (!config) return;
         // 한 문의의 접수 확인과 담당자 알림은 같은 발송 한도를 사용한다.
         const recipient = hashCachePart(inquiry.email);
         for (let slot = 0; slot < CONTACT_RECENT_IP_MAX; slot++) {
             if (await CacheUtils.claim(cacheKey('contact_mail', recipient, slot), CONTACT_RECENT_WINDOW_HOURS * 3600)) {
-                await sendContactEmails(transport, inquiry);
+                await sendContactEmails(transport, inquiry, config);
                 return;
             }
         }

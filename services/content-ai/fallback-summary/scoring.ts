@@ -1,10 +1,5 @@
+import { aiDefaults } from '../../../utils/editor-settings';
 import type { ContentAiServiceContext } from "../types";
-
-const importantKeywords: string[] = [
-    '개발', '구현', '사용', '적용', '설계', '최적화', '향상',
-    '문제', '해결', '분석', '설정', '배포', '테스트',
-    'React', 'Next.js', 'JavaScript', 'TypeScript'
-];
 
 const calculateSentenceScore = (sentence: string, keywords: string[], isFirst: boolean): number => {
     let score = 0;
@@ -20,22 +15,24 @@ const calculateSentenceScore = (sentence: string, keywords: string[], isFirst: b
     return score;
 };
 
-const prioritizeSentences = (sentences: string[]): string[] => (
-    sentences
-        .map(sentence => ({
+function prioritizeSentences(this: ContentAiServiceContext, sentences: string[]): string[] {
+    const { priorityKeywords, techTerms } = this.settings ?? aiDefaults;
+    const keywords = [...new Set([...priorityKeywords, ...techTerms])];
+    return sentences
+        .map((sentence, index) => ({
             text: sentence,
             score: calculateSentenceScore(
                 sentence,
-                importantKeywords,
-                sentences.indexOf(sentence) === 0
+                keywords,
+                index === 0
             )
         }))
         .sort((a, b) => {
             if (b.score !== a.score) return b.score - a.score;
             return Math.abs(a.text.length - 50) - Math.abs(b.text.length - 50);
         })
-        .map(item => item.text)
-);
+        .map(item => item.text);
+}
 
 function summarizeMultipleSentences(this: ContentAiServiceContext, sentences: string[], maxLength: number): string {
     const prioritized = this.prioritizeSentences(sentences);
@@ -54,7 +51,6 @@ function summarizeMultipleSentences(this: ContentAiServiceContext, sentences: st
 
 module.exports = {
     calculateSentenceScore,
-    importantKeywords,
     prioritizeSentences,
     summarizeMultipleSentences
 };

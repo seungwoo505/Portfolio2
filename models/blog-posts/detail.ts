@@ -26,7 +26,7 @@ module.exports = {
      */
     async getBySlug(slug, compact = false) {
         const columns = compact ? `id, title, slug, excerpt, content, content_html, content_text,
-            featured_image, is_featured, is_published, view_count, reading_time, meta_title,
+            featured_image, home_order, heading_mode, is_featured, is_published, view_count, reading_time, meta_title,
             meta_description, meta_keywords, created_at, updated_at, published_at` : '*';
         const post = await executeQuerySingle(`
             SELECT ${columns} FROM blog_posts WHERE slug = ? AND is_published = TRUE

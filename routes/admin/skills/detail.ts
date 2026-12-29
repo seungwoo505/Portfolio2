@@ -81,6 +81,7 @@ const router = express.Router();
  *                 description: 표시 순서. 정수 문자열도 허용하며 추천 스킬끼리 1 이상 순서는 중복할 수 없습니다. 0은 중복 가능합니다.
  *                 minimum: 0
  *                 maximum: 2147483647
+ *               usage_example: { type: string, nullable: true, maxLength: 1000, description: 소개 페이지의 기술 활용 사례 }
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부. true/false를 사용합니다. 문자열 true/false, 1/0, yes/no, on/off 및 숫자 1/0도 정규화합니다.
@@ -150,6 +151,7 @@ const router = express.Router();
  *                           type: integer
  *                           description: 표시 순서
  *                           nullable: true
+ *                         usage_example: { type: string, nullable: true, maxLength: 1000, description: 소개 페이지의 기술 활용 사례 }
  *                         is_featured:
  *                           description: DB에서 반환한 0/1 상태값
  *                           type: integer

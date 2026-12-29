@@ -1,5 +1,17 @@
-const contentAiService = require('../../../services/content-ai');
+import { aiDefaults, validAi } from '../../../utils/editor-settings';
+import type { ContentAiServiceContext } from '../../../services/content-ai/types';
 
-module.exports = {
-    contentAiService
-};
+const service = require('../../../services/content-ai');
+const SiteSettings = require('../../../models/site-settings');
+
+// 요청마다 별도 설정을 사용해 동시에 실행 중인 다른 요약의 모델과 사전을 바꾸지 않는다.
+async function configuredService(): Promise<ContentAiServiceContext> {
+    const stored = await SiteSettings.getValue('ai_settings');
+    const settings = validAi(stored) ? stored : aiDefaults;
+    const current = Object.create(service);
+    current.settings = settings;
+    if (service.provider && settings.model) current.provider = { ...service.provider, model: settings.model };
+    return current;
+}
+
+module.exports = { configuredService };

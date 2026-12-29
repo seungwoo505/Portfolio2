@@ -124,6 +124,9 @@ const router: Router = express.Router();
  *                           type: string
  *                           description: 상태
  *                           nullable: true
+ *                         is_operating: { type: integer, enum: [0, 1], description: 개발 상태와 독립적인 운영 표시 }
+ *                         period_label: { type: string, maxLength: 80, nullable: true, description: 날짜 범위 앞에 표시할 문구 }
+ *                         legacy_cover_file: { type: string, nullable: true, pattern: '^[a-f0-9]{64}\.gif$', description: 이전 표지 파일명 }
  *                         is_ongoing:
  *                           description: DB에서 반환한 0/1 상태값
  *                           type: integer
@@ -347,6 +350,9 @@ const router: Router = express.Router();
  *                 description: 종료일
  *                 nullable: true
  *                 format: date
+ *               is_operating: { type: boolean, description: 개발 상태와 독립적인 운영 표시 }
+ *               period_label: { type: string, maxLength: 80, nullable: true, description: 날짜 범위 앞에 표시할 문구 }
+ *               legacy_cover_file: { type: string, nullable: true, pattern: '^[a-f0-9]{64}\.gif$', description: 이전 표지 파일명 }
  *               is_ongoing:
  *                 type: boolean
  *                 description: 진행 중 여부
@@ -473,6 +479,9 @@ const router: Router = express.Router();
  *                           type: string
  *                           description: 상태
  *                           nullable: true
+ *                         is_operating: { type: integer, enum: [0, 1], description: 개발 상태와 독립적인 운영 표시 }
+ *                         period_label: { type: string, maxLength: 80, nullable: true, description: 날짜 범위 앞에 표시할 문구 }
+ *                         legacy_cover_file: { type: string, nullable: true, pattern: '^[a-f0-9]{64}\.gif$', description: 이전 표지 파일명 }
  *                         is_ongoing:
  *                           description: DB에서 반환한 0/1 상태값
  *                           type: integer

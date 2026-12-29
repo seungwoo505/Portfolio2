@@ -1,0 +1,105 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizeSettingsPayload } = require('../routes/admin/settings/validation');
+const { activeSettings } = require('../utils/site-features');
+const {
+    aiDefaults, mailDefaults, readUploadPolicy, mib, uploadCeiling, defaultUploadBytes
+} = require('../utils/editor-settings');
+const { readShowcase } = require('../utils/contribution-showcase');
+const { validateProjectFields } = require('../routes/admin/projects/payload');
+const { normalizeSkillPayload } = require('../routes/admin/skills/payload');
+
+const normalize = (key, value, extra) => normalizeSettingsPayload({ [key]: { value, ...extra } });
+const sections = ['hero', 'projects', 'skills', 'blog', 'contributions', 'contact']
+    .map(id => ({ id, visible: id !== 'blog' }));
+
+test('홈의 여섯 섹션과 노출 개수는 표시할 수 있는 조합만 허용한다', () => {
+    const { settings } = normalize('home_layout', sections);
+    assert.deepEqual(settings.home_layout.value, sections);
+    assert.equal(settings.home_layout.is_public, true);
+    assert.equal(settings.home_layout.type, 'json');
+    for (const value of [[], [...sections, sections[0]], sections.slice(1), sections.map(s => ({ ...s, visible: false })),
+        sections.map(s => ({ ...s, visible: 1 })), [sections[1], ...sections.slice(1)]]) {
+        assert.ok(normalize('home_layout', value).error);
+    }
+    for (const key of ['home_project_limit', 'home_post_limit', 'blog_featured_limit', 'rss_item_limit', 'home_technology_limit', 'blog_tag_limit']) {
+        for (const value of [-1, 1.5, 51, '4', null]) assert.ok(normalize(key, value).error);
+        assert.ok(normalize(key, 50).settings);
+        assert.equal(Boolean(normalize(key, 0).settings), ['blog_featured_limit', 'home_technology_limit', 'blog_tag_limit'].includes(key));
+    }
+});
+
+test('상단 메뉴·버튼·이미지 주소와 기술 필터 별칭을 저장 전에 검사한다', () => {
+    for (const href of ['//example.org', '/\\example.org', 'https://user:pass@example.org', 'javascript:alert(1)', 'https://bad host']) {
+        for (const [key, value] of [['header_links', [{ href, label: '메뉴' }]], ['page_content', { homeContactUrl: href }],
+            ['hero_image_light', href], ['canonical_url', href]]) assert.ok(normalize(key, value).error, key + ' ' + href);
+    }
+    for (const href of ['/about#story', 'https://example.org/about']) {
+        assert.ok(normalize('footer_links', [{ href, label: '글' }]).settings);
+        assert.ok(normalize('page_content', { aboutContactUrl: href, heroName: '새 이름' }).settings);
+    }
+    assert.ok(normalize('header_links', []).settings);
+    assert.ok(normalize('page_content', { heroName: 33 }).error);
+    assert.ok(normalize('page_content', { brandStory: '글'.repeat(2001) }).error);
+    assert.ok(normalize('technology_aliases', [{ from: 'Old', to: 'New' }]).settings);
+    for (const to of ['OLD', 'Next']) {
+        assert.ok(normalize('technology_aliases', [{ from: 'Old', to }, { from: 'Next', to: 'New' }]).error);
+    }
+    assert.ok(normalize('canonical_scope', 'external').error);
+    assert.ok(normalize('canonical_scope', 'site').settings);
+    assert.ok(normalizeSettingsPayload({
+        canonical_scope: { value: 'site' }, canonical_url: { value: 'https://example.org/blog' }
+    }).error);
+});
+
+test('실수로 공개 플래그가 켜진 메일·AI·용량 설정도 공개 목록에서 제외한다', () => {
+    for (const [key, value] of [['mail_settings', mailDefaults], ['ai_settings', aiDefaults], ['upload_max_mib', 1]]) {
+        assert.equal(normalize(key, value).settings[key].is_public, false);
+        assert.ok(normalize(key, value, { is_public: true }).error);
+        assert.ok(normalize(key.toUpperCase(), value).error);
+        for (const setting_key of [key, key.toUpperCase(), key + ' ']) {
+            assert.deepEqual(activeSettings([{ setting_key, is_public: 1 }], true), []);
+        }
+    }
+    assert.deepEqual(activeSettings([{ setting_key: 'feature.content_seed_v1' }], false), []);
+});
+
+test('메일 치환 변수와 AI 길이·용어 설정을 검사하고 추가 비밀값을 저장하지 않는다', () => {
+    for (const patch of [{ enabled: true }, { senderName: '이름\nBcc:' }, { owner: 'x' }, { noSubject: '제목\n' }, { visitorSubject: '{{message}}' },
+        { ownerSubject: '복사\r\n' }, { ownerBody: '{{unknown}}' }, { smtpPassword: 'invalid' }]) {
+        assert.ok(normalize('mail_settings', { ...mailDefaults, ...patch }).error);
+    }
+    const mail = { ...mailDefaults, enabled: true, sender: 'hello@example.org', owner: 'team@example.org', ownerSubject: '{{id}} {{email}}' };
+    assert.ok(normalize('mail_settings', mail).settings);
+    for (const patch of [{ summaryLength: 29 }, { summaryLength: 501 }, { keywordCount: 21 }, { model: 'invalid/model' },
+        { techTerms: ['A', 'A'] }, { priorityKeywords: [''] }, { fallbackKeywords: [null] }, { apiKey: 'x' }]) {
+        assert.ok(normalize('ai_settings', { ...aiDefaults, ...patch }).error);
+    }
+    assert.ok(normalize('ai_settings', { ...aiDefaults, techTerms: [], fallbackKeywords: [] }).settings);
+});
+
+test('업로드 설정 미지정 시 기존 기본값을 쓰고 서버 허용 범위를 넘지 않는다', async () => {
+    const read = values => readUploadPolicy({ getValue: async key => values[key] });
+    assert.deepEqual(await read({}), { maxBytes: defaultUploadBytes, formats: ['jpeg', 'png', 'gif', 'webp'] });
+    assert.deepEqual(await read({ upload_max_mib: 1, allowed_file_types: ['png', 'unknown'] }), { maxBytes: mib, formats: ['png'] });
+    assert.equal((await read({ upload_max_mib: 50 })).maxBytes, uploadCeiling);
+    assert.ok(normalize('upload_max_mib', 51).error);
+});
+
+test('대표 PR 한도는 기존 값과 호환되며 선택한 PR을 자동으로 잘라내지 않는다', () => {
+    const value = { featured_ids: [1, 2, 3, 4], project_name: '', pulls_url: '' };
+    assert.ok(readShowcase(value).error);
+    assert.deepEqual(readShowcase({ ...value, limit: 4 }).data, { ...value, limit: 4 });
+    for (const limit of [0, 1.5, 21, '4', null]) assert.ok(readShowcase({ ...value, limit }).error);
+});
+
+test('개발 상태와 운영 여부를 분리하고 기간·GIF 파일·기술 사례 경계를 지킨다', () => {
+    const project = { status: 'completed', is_operating: true, is_ongoing: false, period_label: '제작', legacy_cover_file: 'f'.repeat(64) + '.gif' };
+    assert.equal(validateProjectFields(project), null);
+    for (const patch of [{ status: 'other' }, { is_ongoing: true }, { is_operating: {} }, { period_label: 'a'.repeat(81) },
+        { legacy_cover_file: '../old.gif' }]) assert.ok(validateProjectFields({ ...project, ...patch }));
+    const skill = { name: '서비스', category_id: 1, display_order: 35, usage_example: ' 활용 사례 ' };
+    assert.equal(normalizeSkillPayload(skill, { requireRequired: true }).data.usage_example, '활용 사례');
+    assert.equal(normalizeSkillPayload({ usage_example: '' }, {}).data.usage_example, null);
+    assert.ok(normalizeSkillPayload({ usage_example: 'a'.repeat(1001) }, {}).error);
+});

@@ -138,14 +138,16 @@ test('대표 기여 관리와 공개 응답 문서는 선택 개수와 관리용
     const link = { pulls_url: '', project_name: '' };
     const showcase = { featured_ids: [3, 1], ...link };
     assert.ok(validate(showcase));
-    for (const featured_ids of [[1, 2, 3, 4], [1, 1], [0]]) assert.ok(!validate({ ...link, featured_ids }));
+    assert.ok(validate({ ...link, limit: 4, featured_ids: [1, 2, 3, 4] }));
+    for (const limit of [0, 21, 2.5]) assert.ok(!validate({ ...showcase, limit }));
+    for (const featured_ids of [Array.from({ length: 21 }, (_, i) => i + 1), [1, 1], [0]]) assert.ok(!validate({ ...link, featured_ids }));
     assertResponseMatches(spec, path, 'put', { status: 200, body: { success: true, data: showcase } });
     for (const saved of [showcase, null]) {
         assertResponseMatches(spec, '/admin/contributions', 'get', { status: 200, body: { success: true, data: [], showcase: saved } });
     }
     assertResponseMatches(spec, '/public/contributions', 'get', { status: 200, body: { success: true, data: [], showcase: link } });
     const response = spec.paths['/public/contributions'].get.responses['200'].content['application/json'].schema;
-    assert.equal(response.properties.data.maxItems, 3);
+    assert.equal(response.properties.data.maxItems, 20);
     assert.ok(!validator(response)({ success: true, data: [], showcase }));
 });
 

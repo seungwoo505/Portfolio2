@@ -10,8 +10,8 @@ export const sha256 = (bytes: Buffer | string) => createHash('sha256').update(by
 export const imageError = (message: string, statusCode = 400) =>
     Object.assign(new Error(message), { code: 'INVALID_MEDIA', statusCode });
 
-export async function inspectImage(original: Buffer, mime: string, allowed?: string[]) {
-    if (original.length > uploadMaxFileSize) throw imageError('이미지 용량 제한을 초과했습니다.', 413);
+export async function inspectImage(original: Buffer, mime: string, allowed?: string[], maxBytes = uploadMaxFileSize) {
+    if (original.length > maxBytes) throw imageError('이미지 용량 제한을 초과했습니다.', 413);
     const fail = () => imageError('이미지의 실제 형식, 크기와 손상 여부를 확인해 주세요.');
     if (!original.length) throw fail();
     const image = sharp(original, { failOn: 'error', limitInputPixels: 45_000_000 });

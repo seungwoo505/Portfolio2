@@ -5,7 +5,7 @@ const express = require('express');
 const {
     authenticateToken,
     canRespond,
-    contentAiService,
+    configuredService,
     getPlainBody,
     logAiError,
     normalizeIncludeKeywords,
@@ -30,7 +30,7 @@ const router: Router = express.Router();
  *     security:
  *       - bearerAuth: []
  *     description: >-
- *       필요 권한: blog.create. 요약 길이는 최대 160자입니다. AI 키가 없거나 모델 호출에 실패하면 대체 처리 결과를 반환합니다. includeKeywords=true이면
+ *       필요 권한: blog.create. 요약 길이는 관리자 설정에 따릅니다. 기본값은 160자입니다. AI 키가 없거나 모델 호출에 실패하면 대체 처리 결과를 반환합니다. includeKeywords=true이면
  *       keywords와 keywordsString도 반환합니다.
  *     requestBody:
  *       required: true
@@ -162,6 +162,7 @@ router.post('/ai/summarize',
             const normalizedTechTags = normalizeTechTags(techTags);
             const preprocessedContent = preprocessContent(validatedContent);
 
+            const contentAiService = await configuredService();
             if (includeKeywords) {
                 const result = await withTimeout(req, res, (signal: AbortSignal) =>
                     contentAiService.generateSummaryAndKeywords(preprocessedContent, normalizedTechTags, signal)
@@ -182,7 +183,7 @@ router.post('/ai/summarize',
             }
 
             const summary = await withTimeout(req, res, (signal: AbortSignal) =>
-                contentAiService.generateSummary(preprocessedContent, 160, normalizedTechTags, signal)
+                contentAiService.generateSummary(preprocessedContent, contentAiService.settings.summaryLength, normalizedTechTags, signal)
             ) as string;
             if (!canRespond(req, res)) return;
 

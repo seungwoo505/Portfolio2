@@ -2,7 +2,7 @@ import { imageError } from './image';
 
 export const mediaOrigin = 'https://noonday.io';
 export const mediaPrefix = '/api/media/';
-export const imageSettings = ['site_logo', 'favicon', 'og_image', 'avatar_url', 'personal_avatar_url', 'intro_avatar_url'];
+export const imageSettings = ['site_logo', 'favicon', 'og_image', 'avatar_url', 'personal_avatar_url', 'intro_avatar_url', 'hero_image_light', 'hero_image_dark'];
 export const filenamePattern = /^[a-f0-9]{64}(?:-p)?\.(?:jpg|png|gif|webp)$/;
 export const mediaUrl = (file: string) => mediaOrigin + mediaPrefix + file;
 

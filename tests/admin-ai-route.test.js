@@ -69,6 +69,7 @@ const loadAiRoute = (provider, logger = createNoopLogger(), env = {}) => {
         verboseDebug: (...args) => logger.debug?.(...args),
         buildErrorLog: (error) => ({ error: error.message })
     });
+    stubRootModule(['models', 'site-settings.ts'], { getValue: async () => null });
     stubRootModule(['services', 'content-ai.ts'], provider);
     stubRootModule(['log.ts'], createNoopLogger());
     stubRootModule(['middleware', 'auth.ts'], {

@@ -105,6 +105,8 @@ const sendRouteError = (res: Response, error: BlogRouteError) => (
  *                             - 1
  *                             - null
  *                           nullable: true
+ *                         home_order: { type: integer, minimum: 0, maximum: 2147483647, description: 추천 글 표시 순서 }
+ *                         heading_mode: { type: string, enum: [auto, keep, hide], description: 본문 첫 제목 처리 방식 }
  *                         is_featured:
  *                           description: DB에서 반환한 0/1 상태값
  *                           type: integer
@@ -282,6 +284,8 @@ const sendRouteError = (res: Response, error: BlogRouteError) => (
  *               is_published:
  *                 type: boolean
  *                 description: 발행 여부
+ *               home_order: { type: integer, minimum: 0, maximum: 2147483647, description: 추천 글 표시 순서 }
+ *               heading_mode: { type: string, enum: [auto, keep, hide], description: 본문 첫 제목 처리 방식 }
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부
@@ -369,6 +373,8 @@ const sendRouteError = (res: Response, error: BlogRouteError) => (
  *                             - 1
  *                             - null
  *                           nullable: true
+ *                         home_order: { type: integer, minimum: 0, maximum: 2147483647, description: 추천 글 표시 순서 }
+ *                         heading_mode: { type: string, enum: [auto, keep, hide], description: 본문 첫 제목 처리 방식 }
  *                         is_featured:
  *                           description: DB에서 반환한 0/1 상태값
  *                           type: integer

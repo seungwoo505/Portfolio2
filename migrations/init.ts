@@ -24,6 +24,12 @@ const splitSqlStatements = (sql) => (
 );
 
 const ensureMigrationTable = async (connection) => {
+    // MariaDB는 기존 테이블에도 CREATE TABLE IF NOT EXISTS 실행 시 CREATE 권한을 검사한다.
+    const [existing] = await connection.execute(`
+        SELECT 1 AS present FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'schema_migrations' AND TABLE_TYPE = 'BASE TABLE'
+    `);
+    if (existing.length) return;
     await connection.execute(`
         CREATE TABLE IF NOT EXISTS schema_migrations (
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -78,12 +84,14 @@ const getMigrationFiles = () => {
         .sort((a, b) => a.localeCompare(b));
 };
 
-async function runMigration() {
+async function runMigration(only?: string) {
     const connection = await createConnection();
 
     try {
+        const available = getMigrationFiles();
+        if (only !== undefined && !available.includes(only)) throw new Error('마이그레이션 파일명을 확인해 주세요.');
         await ensureMigrationTable(connection);
-        const files = getMigrationFiles();
+        const files = only === undefined ? available : [only];
 
         for (const fileName of files) {
             if (await isApplied(connection, fileName)) {

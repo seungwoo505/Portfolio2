@@ -1,6 +1,6 @@
 import { imageInputLimit } from '../../../utils/upload/content';
 import type { Request } from 'express';
-import { normalizeFlags, validateTextFields } from '../../../utils/write-validation';
+import { normalizeDisplayOrder, normalizeFlags, validateTextFields } from '../../../utils/write-validation';
 const { getTagNamesError } = require('../../../utils/tag-names');
 
 const {
@@ -37,7 +37,10 @@ const normalizeBlogContentFields = (body: BlogPayload): BlogPayload => {
 };
 
 const validateBlogFields = (body: BlogPayload) => (
-    getTagNamesError(body.tags)
+    (Object.hasOwn(body, 'heading_mode') && !['auto', 'hide', 'keep'].includes(body.heading_mode as string)
+        ? '첫 제목 처리 방식을 확인해 주세요.' : null)
+    || normalizeDisplayOrder(body, 'home_order')
+    || getTagNamesError(body.tags)
     || validateTextFields(body, {
         title: 300, meta_title: 300, featured_image: imageInputLimit(body.featured_image, 500), content: 'longtext', content_text: 'longtext',
         content_html: 'longtext', excerpt: 'text', meta_description: 'text', meta_keywords: 'text'

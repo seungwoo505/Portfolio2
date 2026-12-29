@@ -1,3 +1,4 @@
+import { readUploadPolicy } from '../../utils/editor-settings';
 import { filenamePattern } from '../../utils/upload/content';
 import { inspectImage } from '../../utils/upload/image';
 import { registerImage, adminPreview } from '../../models/media';
@@ -21,7 +22,7 @@ const { deleteUploadedImage } = require('./uploads/images');
  *       - bearerAuth: []
  *     description: >-
  *       필요 권한: files.create. JPEG, PNG, GIF, WebP 이미지만 허용하며 MIME 타입과 확장자가 일치해야 합니다. 기본 최대 크기 20 MiB이며
- *       UPLOAD_MAX_FILE_SIZE로 변경할 수 있습니다. 원본은 비공개로 보관하며 공개 콘텐츠에서 사용할 때만 표시합니다.
+ *       관리자 설정에서 조정할 수 있습니다. UPLOAD_MAX_FILE_SIZE를 지정하면 그 값을 초과할 수 없습니다. 원본은 비공개로 보관하며 공개 콘텐츠에서 사용할 때만 표시합니다.
  *     responses:
  *       '200':
  *         description: 성공
@@ -184,13 +185,46 @@ const { deleteUploadedImage } = require('./uploads/images');
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
+/**
+ * @swagger
+ * /admin/upload/policy:
+ *   get:
+ *     summary: 현재 적용 중인 이미지 용량과 형식 조회
+ *     tags: [Admin - Files]
+ *     security: [{ bearerAuth: [] }]
+ *     description: '필요 권한: files.create. maxBytes와 formats를 반환합니다.'
+ *     responses:
+ *       '200':
+ *         description: 현재 적용할 업로드 정책
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     maxBytes: { type: integer }
+ *                     formats: { type: array, items: { type: string } }
+ *       '401': { description: 인증 필요 }
+ *       '403': { description: 권한 없음 }
+ *       '500': { description: 정책 조회 실패 }
+ */
+router.get('/upload/policy', authenticateToken, requirePermission('files.create'), async (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: await readUploadPolicy(SiteSettings) });
+});
+
 router.post('/upload/image',
     authenticateToken,
     requirePermission('files.create'),
     logActivity('upload_image'),
     async (req, res, next) => {
         res.locals.managedImage = true;
-        res.locals.allowedImageTypes = await SiteSettings.getValue('allowed_file_types');
+        const policy = await readUploadPolicy(SiteSettings);
+        res.locals.allowedImageTypes = policy.formats;
+        res.locals.uploadMaxBytes = policy.maxBytes;
         next();
     },
     uploadImage,
@@ -204,7 +238,7 @@ router.post('/upload/image',
             }
 
             if (req.aborted || res.headersSent || res.writableEnded || res.destroyed) return;
-            const image = await inspectImage(req.file.buffer, req.file.mimetype, res.locals.allowedImageTypes);
+            const image = await inspectImage(req.file.buffer, req.file.mimetype, res.locals.allowedImageTypes, res.locals.uploadMaxBytes);
             const asset = await registerImage(image);
             return res.json({
                 success: true,

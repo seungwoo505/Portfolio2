@@ -79,12 +79,13 @@ module.exports = {
                 is_featured || false,
                 is_published || false,
                 display_order || 0,
-                meta_keywords || null
+                meta_keywords || null,
+                data.is_operating ?? false, data.period_label?.trim() || null, data.legacy_cover_file || null
             ];
 
             const query = `
-                INSERT INTO projects (title, slug, description, detailed_description, content, content_json, content_html, content_text, excerpt, meta_description, thumbnail_image, featured_image, demo_url, github_url, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order, meta_keywords)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO projects (title, slug, description, detailed_description, content, content_json, content_html, content_text, excerpt, meta_description, thumbnail_image, featured_image, demo_url, github_url, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order, meta_keywords, is_operating, period_label, legacy_cover_file)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `;
             const result = await insert(() => db.query(query, sanitizedData));
             const projectId = result.insertId;
@@ -179,6 +180,9 @@ module.exports = {
                     updateFields.push("status = CASE WHEN status = 'planned' THEN 'planned' ELSE 'completed' END");
                 }
             }
+            if (data.is_operating !== undefined) updateFields.push('is_operating = ?'), updateValues.push(data.is_operating);
+            if (data.period_label !== undefined) updateFields.push('period_label = ?'), updateValues.push(data.period_label?.trim() || null);
+            if (data.legacy_cover_file !== undefined) updateFields.push('legacy_cover_file = ?'), updateValues.push(data.legacy_cover_file || null);
             if (is_featured !== undefined) {
                 updateFields.push('is_featured = ?'), updateValues.push(is_featured);
             }

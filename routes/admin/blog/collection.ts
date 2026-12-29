@@ -248,6 +248,8 @@ const router: Router = express.Router();
  *                 type: boolean
  *                 description: 발행 여부
  *                 default: false
+ *               home_order: { type: integer, minimum: 0, maximum: 2147483647, description: 추천 글 표시 순서 }
+ *               heading_mode: { type: string, enum: [auto, keep, hide], description: 본문 첫 제목 처리 방식 }
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부

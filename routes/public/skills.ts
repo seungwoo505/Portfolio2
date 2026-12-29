@@ -59,6 +59,7 @@ const router: Router = express.Router();
  *                               display_order:
  *                                 type: integer
  *                                 nullable: true
+ *                               usage_example: { type: string, nullable: true, description: 소개 페이지의 기술 활용 사례 }
  *                               is_featured:
  *                                 type: integer
  *                                 enum:
@@ -146,6 +147,7 @@ const router: Router = express.Router();
  *                                     display_order:
  *                                       type: integer
  *                                       nullable: true
+ *                                     usage_example: { type: string, nullable: true, description: 소개 페이지의 기술 활용 사례 }
  *                                     is_featured:
  *                                       type: integer
  *                                       enum:
@@ -229,6 +231,7 @@ const router: Router = express.Router();
  *                           display_order:
  *                             type: integer
  *                             nullable: true
+ *                           usage_example: { type: string, nullable: true, description: 소개 페이지의 기술 활용 사례 }
  *                           is_featured:
  *                             type: integer
  *                             enum:

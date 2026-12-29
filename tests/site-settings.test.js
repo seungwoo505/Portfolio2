@@ -35,6 +35,7 @@ const loadSiteSettingsFixture = (existing = null, previous = null) => {
         execute: async (query, params = []) => {
             const { sql } = recordOperation(query, params);
 
+            if (sql.startsWith('select setting_key, setting_value from site_settings')) return [[existing]];
             if (sql.startsWith('select * from site_settings')) {
                 if (sql.includes('for update')) {
                     const found = previous?.setting_key === params[0] ? previous : existing;
@@ -268,4 +269,15 @@ test('SiteSettings.update can explicitly clear nullable values', async () => {
     assert.equal(updateOperation.sql.includes('description = ?'), true);
     assert.equal(updateOperation.sql.includes('is_public = ?'), true);
     assert.deepEqual(updateOperation.params, [null, false, null, 'hero.subtitle']);
+});
+
+test('정규 URL 또는 적용 범위 하나만 수정할 때도 저장된 다른 값과 함께 검증한다', async () => {
+    for (const [key, value, edit] of [
+        ['canonical_url', 'https://example.org/home', { canonical_scope: { value: 'site' } }],
+        ['canonical_scope', 'site', { canonical_url: { value: '/home' } }]
+    ]) {
+        const fixture = loadSiteSettingsFixture({ setting_key: key, setting_value: value });
+        await assert.rejects(fixture.SiteSettings.setMany(edit), { code: 'INVALID_SETTING_VALUE' });
+        assert.equal(fixture.operations.some(op => op.sql.startsWith('insert')), false);
+    }
 });

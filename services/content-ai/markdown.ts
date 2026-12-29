@@ -1,4 +1,5 @@
-import type { CleanMarkdownResult, ProtectedTerms, TechTag } from "./types";
+import { aiDefaults } from '../../utils/editor-settings';
+import type { ContentAiServiceContext, CleanMarkdownResult, ProtectedTerms, TechTag } from "./types";
 
 const crypto = require('crypto');
 const { verboseDebug } = require('./common');
@@ -37,14 +38,8 @@ module.exports = {
     /**
      * 마크다운 텍스트에서 순수 텍스트 추출 (기술 명칭 보호 포함)
      */
-    async cleanMarkdownWithProtection(content: string, techTags: TechTag[] = []): Promise<CleanMarkdownResult> {
-        let techTerms = [
-            'Next.js', 'React.js', 'Vue.js', 'Angular', 'Svelte',
-            'Node.js', 'Express.js', 'JavaScript', 'TypeScript',
-            'HTML5', 'CSS3', 'Tailwind CSS', 'Bootstrap',
-            'MongoDB', 'PostgreSQL', 'MySQL', 'Redis',
-            'AWS', 'Vercel', 'Netlify', 'GitHub', 'Docker'
-        ];
+    async cleanMarkdownWithProtection(this: ContentAiServiceContext, content: string, techTags: TechTag[] = []): Promise<CleanMarkdownResult> {
+        let techTerms = (this.settings ?? aiDefaults).techTerms;
 
         try {
             if (techTags && techTags.length > 0) {
@@ -58,7 +53,7 @@ module.exports = {
                 const [rows] = await db.execute(`
                     SELECT name FROM tags
                     WHERE type IN ('project', 'general')
-                    AND name NOT IN (${techTerms.map(() => '?').join(',')})
+                    ${techTerms.length ? `AND name NOT IN (${techTerms.map(() => '?').join(',')})` : ''}
                 `, techTerms) as [TagRow[], unknown];
 
                 if (rows && rows.length > 0) {
@@ -81,6 +76,7 @@ module.exports = {
             .sort((left, right) => right.length - left.length)
             .map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
             .join('|');
+        if (!termPattern) return { cleanText: this.cleanMarkdown(content), protectedTerms };
         const tokenPrefix = `TECH${crypto.randomBytes(12).toString('hex')}TERM`;
         const termTokens = new Map<string, string>();
         let tokenIndex = 0;

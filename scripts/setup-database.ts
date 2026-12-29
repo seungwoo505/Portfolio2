@@ -28,7 +28,11 @@ if (!fs.existsSync(migrationEntry)) {
 
 const { runMigration } = require(migrationEntry);
 
-runMigration().catch((error) => {
+const args = process.argv.slice(2);
+if (args.length && (args.length !== 2 || args[0] !== '--only')) {
+    throw new Error('단일 마이그레이션은 --only 파일명으로 실행해 주세요.');
+}
+runMigration(args[1]).catch((error) => {
     logger.error('마이그레이션 실행 실패', { error: error.message, stack: error.stack });
     process.exit(1);
 });

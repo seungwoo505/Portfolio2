@@ -1,3 +1,4 @@
+import { aiDefaults } from '../../../utils/editor-settings';
 import type { ContentAiServiceContext } from "../types";
 
 const fallbackKeywords = function (this: ContentAiServiceContext, content: string, maxKeywords: number): string[] {
@@ -17,10 +18,17 @@ const fallbackKeywords = function (this: ContentAiServiceContext, content: strin
     return allKeywords.slice(0, maxKeywords);
 };
 
-const extractTechKeywords = (text: string, _options?: unknown): string[] => {
-    const techTerms = ['React', 'Next.js', 'JavaScript', 'TypeScript', 'Node.js', 'CSS', 'HTML'];
-    return techTerms.filter(term => text.includes(term)).slice(0, 5);
-};
+function extractTechKeywords(this: ContentAiServiceContext, text: string) {
+    const { techTerms } = this.settings ?? aiDefaults;
+    if (!techTerms.length) return [];
+    const terms = new Map(techTerms.map(term => [term.toLowerCase(), term]));
+    const alternatives = [...terms.values()].sort((a, b) => b.length - a.length)
+        .map(term => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    // 기술명 뒤의 한글 조사는 허용하고 더 긴 식별자 안의 부분 일치는 제외한다.
+    const pattern = new RegExp('(?<![a-z0-9_.+#-])(?:' + alternatives + ')(?![a-z0-9_+#-]|\\.[a-z0-9])', 'gi');
+    const matches = text.match(pattern) ?? [];
+    return [...new Set(matches.map(match => terms.get(match.toLowerCase()) ?? match))];
+}
 
 const extractStableWords = (text: string, _options?: unknown): string[] => text.match(/[가-힣A-Za-z]{3,}/g) || [];
 
@@ -31,11 +39,9 @@ const extractPhrases = (text: string, _options?: unknown): string[] => {
 
 const isValidKeyword = (keyword: string): boolean => Boolean(keyword && keyword.length >= 2 && keyword.length <= 20);
 
-const getDefaultKeywords = (text: string): string[] => {
-    if (text.includes('React') || text.includes('Next')) return ['React', '웹개발'];
-    if (text.includes('개발')) return ['개발', '프로그래밍'];
-    return ['기술', '개발'];
-};
+function getDefaultKeywords(this: ContentAiServiceContext) {
+    return (this.settings ?? aiDefaults).fallbackKeywords;
+}
 
 module.exports = {
     extractPhrases,

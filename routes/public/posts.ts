@@ -486,6 +486,7 @@ router.use('/posts', preventContentCaching);
  *                           nullable: true
  *                         featured:
  *                           type: boolean
+ *                         heading_mode: { type: string, enum: [auto, keep, hide], description: 본문 첫 제목 처리 방식 }
  *                         is_featured:
  *                           type: integer
  *                           enum:

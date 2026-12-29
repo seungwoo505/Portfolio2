@@ -1,3 +1,4 @@
+import { validCanonicalPair } from '../../../utils/editor-settings';
 import { parseFlag, validateTextFields } from '../../../utils/write-validation';
 
 const { normalizeSettingValue } = require('../../../utils/setting-values');
@@ -104,9 +105,11 @@ const normalizeSettingsPayload = (settings) => {
         normalizedEntries.push([result.key, result.config]);
     }
 
-    return {
-        settings: Object.fromEntries(normalizedEntries)
-    };
+    const normalized = Object.fromEntries(normalizedEntries);
+    if (!validCanonicalPair(normalized.canonical_scope?.value, normalized.canonical_url?.value)) {
+        return { error: '전체 적용 시 정규 URL은 경로가 없는 HTTPS 도메인을 입력해 주세요.' };
+    }
+    return { settings: normalized };
 };
 
 module.exports = {

@@ -6,7 +6,14 @@ async function maintenance(req: Request, res: Response, next: NextFunction) {
     if (await SiteSettings.getValue('maintenance_mode') !== true) return next();
     res.set('Cache-Control', 'no-store');
     if (req.method === 'GET' || req.method === 'HEAD') {
-        if (/^\/settings\/?$/i.test(req.path)) return res.json({ success: true, data: { maintenance_mode: true } });
+        if (/^\/settings\/?$/i.test(req.path)) {
+            const { page_content } = await SiteSettings.getPublicSettings();
+            const notice = Object.fromEntries(['maintenanceLabel', 'maintenanceTitle', 'maintenanceDescription']
+                .filter(key => typeof page_content?.[key] === 'string').map(key => [key, page_content[key]]));
+            return res.json({ success: true, data: {
+                maintenance_mode: true, ...(Object.keys(notice).length && { page_content: notice })
+            } });
+        }
         // 배포 상태 확인에 쓰는 공개 목록은 점검 중에도 빈 목록으로 응답한다.
         if (/^\/projects\/?$/i.test(req.path)) return res.json({ success: true, data: [], maintenance: true });
     }

@@ -41,7 +41,7 @@ function setup() {
         }
         assert.match(sql, /FROM open_source_contributions/);
         if (sql.includes('WHERE id IN')) {
-            assert.ok(params.length <= 3);
+            assert.ok(params.length <= 20);
             assert.equal((sql.match(/\?/g) || []).length, params.length);
             return [rows.filter(row => params.includes(row.id))];
         }
@@ -98,6 +98,19 @@ test('설정 전 최근 3건만 조회하고 저장 후에는 지정 순서와 �
     assert.deepEqual((await home()).data, []);
     assert.ok(!(await home()).showcase?.pulls_url);
     assert.equal((await admin()).body.data.length, 100);
+});
+
+test('대표 PR 개수와 순서를 유지하고 선택된 항목이 잘리는 설정은 거부한다', async () => {
+    const { home, admin, save } = setup();
+    const four = { ...choice, limit: 4, featured_ids: [2, 8, 4, 1] };
+    assert.equal((await save(four)).status, 200);
+    for (const limit of [0, 3, 4.5, 21]) assert.equal((await save({ ...four, limit })).status, 400);
+    const result = await home();
+    assert.equal(result.showcase.limit, 4);
+    assert.deepEqual(result.data.map(row => row.id), four.featured_ids);
+    assert.deepEqual((await admin()).body.showcase, four);
+    assert.equal((await admin('/8', 'DELETE')).status, 200);
+    assert.deepEqual((await admin()).body.showcase, { ...four, featured_ids: [2, 4, 1] });
 });
 
 test('중복, 범위 밖 ID, 삭제된 기여, 잘못된 전체 PR 링크를 저장하지 않는다', async () => {

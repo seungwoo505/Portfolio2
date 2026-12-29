@@ -15,6 +15,8 @@ const service = {
     ...require('../services/content-ai/markdown.ts'), ...require('../services/content-ai/summary.ts'),
     ...require('../services/content-ai/fallback-summary.ts'), ...require('../services/content-ai/keywords.ts')
 };
+const settings = { getValue: async () => null };
+stubRootModule(['models', 'site-settings.ts'], settings);
 stubRootModule(['services', 'content-ai.ts'], service);
 const router = require('../routes/admin/ai.ts');
 const requestFetch = globalThis.fetch;
@@ -71,4 +73,56 @@ test('대체 요약의 문장 구분은 일반 종결 부호를 유지하고 버
     assert.deepEqual(service.extractCleanSentences(
         'Node.js 20.5 버전으로 서버를 개발했습니다.다음 문장에서는 배포를 설명합니다! 마지막 문장에서는 테스트를 설명합니다?'
     ), ['Node.js 20.5 버전으로 서버를 개발했습니다', '다음 문장에서는 배포를 설명합니다', '마지막 문장에서는 테스트를 설명합니다']);
+});
+
+test('동시에 생성된 작성 도구는 각자 읽은 기술 사전과 모델만 사용한다', async t => {
+    const { configuredService } = require('../routes/admin/ai/service');
+    const { aiDefaults } = require('../utils/editor-settings');
+    const options = ['One', 'Two'].map((term, index) => ({
+        ...aiDefaults, model: 'model-' + index, summaryLength: 70 + index, keywordCount: 1,
+        techTerms: [term + '.js'], fallbackKeywords: []
+    }));
+    let next = 0;
+    t.mock.method(settings, 'getValue', async key => {
+        assert.equal(key, 'ai_settings');
+        return options[next++];
+    });
+    configureProvider(t, true);
+    const [first, second, fallback] = await Promise.all([configuredService(), configuredService(), configuredService()]);
+    assert.equal(first.provider.model, 'model-0');
+    assert.equal(second.provider.model, 'model-1');
+    assert.equal(fallback.provider.model, service.provider.model);
+    assert.deepEqual(first.settings.techTerms, ['One.js']);
+    assert.deepEqual(second.settings.techTerms, ['Two.js']);
+    assert.equal(fallback.settings, aiDefaults);
+    assert.equal(service.settings, undefined);
+});
+
+test('실제 작성 API의 로컬 처리에도 저장한 길이와 기술 용어가 반영된다', async t => {
+    configureProvider(t, false);
+    const { aiDefaults } = require('../utils/editor-settings');
+    t.mock.method(settings, 'getValue', async () => ({
+        ...aiDefaults, summaryLength: 45, keywordCount: 1, techTerms: ['NewTerm.js']
+    }));
+    const content = 'NewTerm.js 기술로 서버의 문서 설정을 저장했습니다. '.repeat(5);
+    const keywords = await requestJson(router, '/ai/keywords', { method: 'POST', body: { content } });
+    assert.deepEqual(keywords.body.data.keywords, ['NewTerm.js']);
+    const summary = await requestJson(router, '/ai/summarize', { method: 'POST', body: { content } });
+    assert.match(summary.body.data.summary, /^NewTerm\.js/);
+    assert.ok(summary.body.data.summary.length <= 45);
+});
+
+test('관리자가 넣은 한글·기호·공백이 포함된 기술명과 우선 단어를 로컬 요약에 반영한다', () => {
+    const configured = Object.create(service);
+    configured.settings = {
+        ...require('../utils/editor-settings').aiDefaults,
+        techTerms: ['C++', '두 단어', 'Tailwind CSS', 'CSS'], priorityKeywords: ['우선순위']
+    };
+    for (const term of ['C++', '두 단어', 'Tailwind CSS']) {
+        assert.equal(configured.createKeywordBasedSummary(term + ' 사용'), term + '를 사용한 개발 내용입니다.');
+    }
+    assert.deepEqual(configured.extractTechKeywords('두 단어를 넣고 Tailwind CSS와 C++를 사용'), ['두 단어', 'Tailwind CSS', 'C++']);
+    assert.equal(configured.prioritizeSentences(['개발 구현', '우선순위'])[0], '우선순위');
+    configured.settings.techTerms = [];
+    assert.deepEqual(configured.extractTechKeywords('React'), []);
 });

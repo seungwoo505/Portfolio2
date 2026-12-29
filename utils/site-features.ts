@@ -1,3 +1,5 @@
+import { privateEditorKeys, validateEditorSetting, imageFormats } from './editor-settings';
+
 const features = {
     enable_comments: 'boolean', enable_rss: 'boolean', maintenance_mode: 'boolean',
     primary_color: 'string', secondary_color: 'string', font_family: 'string', dark_mode: 'string',
@@ -6,7 +8,7 @@ const features = {
 } as const;
 
 const privateFeatures = new Set(['max_login_attempts', 'session_timeout', 'allowed_file_types', 'maintenance_mode']);
-const imageTypes = ['jpeg', 'png', 'gif', 'webp'];
+const imageTypes = imageFormats;
 const prefix = 'feature.';
 
 // 기존 미지원 값은 보존하고, 새 화면에서 명시적으로 저장한 설정만 사용한다.
@@ -23,7 +25,8 @@ function activeSettings(rows, publicOnly: boolean) {
     return rows.flatMap(row => {
         const key = row.setting_key;
         if (typeof key !== 'string') return [];
-        const lower = key.toLowerCase();
+        const lower = key.trim().toLowerCase();
+        if (privateEditorKeys.has(lower) && (publicOnly || lower !== key)) return [];
         if (Object.hasOwn(features, lower) || lower === 'enable_2fa') {
             if (publicOnly || lower !== key || keys.has(prefix + key)) return [];
             if (key === 'enable_2fa' && row.setting_type !== 'boolean') return [];
@@ -42,7 +45,7 @@ function validateFeature(key: string, raw: unknown, isPublic?: boolean) {
     if (lower === 'enable_2fa' || lower.startsWith(prefix) || (Object.hasOwn(features, lower) && lower !== key)) {
         return { error: '전용 관리 화면에서 설정해 주세요.' };
     }
-    if (!Object.hasOwn(features, key)) return null;
+    if (!Object.hasOwn(features, key)) return validateEditorSetting(key, raw, isPublic);
     const type = features[key];
     if (privateFeatures.has(key) && isPublic) return { error: '운영 설정은 공개할 수 없습니다.' };
     let value = typeof raw === 'string' ? raw.trim() : raw;

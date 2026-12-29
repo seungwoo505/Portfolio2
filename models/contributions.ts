@@ -4,7 +4,7 @@ import type { ContributionShowcase } from '../utils/contribution-showcase';
 const { executeConnectionQuery, executeConnectionQuerySingle, executeQuery, executeTransaction } = require('./db-utils');
 const SiteSettings = require('./site-settings');
 const { createQueryContext } = require('./site-settings/common');
-const { MAX_FEATURED, SHOWCASE_KEY, readShowcase } = require('../utils/contribution-showcase');
+const { DEFAULT_FEATURED, SHOWCASE_KEY, readShowcase } = require('../utils/contribution-showcase');
 
 const fields = ['repository', 'title', 'description', 'pr_url', 'status'] as const;
 type ContributionData = Record<typeof fields[number], string>;
@@ -22,7 +22,7 @@ async function getShowcase(): Promise<ContributionShowcase | null> {
 const placeholders = (ids: number[]) => ids.map(() => '?').join(', ');
 
 async function getFeatured(ids?: number[]) {
-    if (!ids) return executeQuery(`SELECT ${columns} FROM open_source_contributions ORDER BY id DESC LIMIT ${MAX_FEATURED}`);
+    if (!ids) return executeQuery(`SELECT ${columns} FROM open_source_contributions ORDER BY id DESC LIMIT ${DEFAULT_FEATURED}`);
     if (!ids.length) return [];
     const rows = await executeQuery(
         `SELECT ${columns} FROM open_source_contributions WHERE id IN (${placeholders(ids)})`, ids

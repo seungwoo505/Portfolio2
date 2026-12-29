@@ -344,7 +344,7 @@ POST /public/projects/:slug/view # 프로젝트 조회수 증가
 GET /public/experiences     # 경력/경험
 GET /public/experiences/timeline # 타임라인
 GET /public/interests       # 관심사
-GET /public/contributions   # 홈 대표 PR 최대 3건과 전체 PR 링크
+GET /public/contributions   # 설정한 대표 PR과 전체 PR 링크 (기본 3건)
 
 # 블로그
 GET /public/posts           # 발행된 블로그 포스트
@@ -421,17 +421,33 @@ GET /admin/settings         # 사이트 설정
 PUT /admin/settings         # 설정 업데이트
 ```
 
+#### 사이트 콘텐츠 설정
+
+기존 DB에는 [016 변경 적용 방법](docs/README-DB.md#기존-사이트의-콘텐츠-관리-기능-추가)을 확인하고 DB, API, 웹 순서로 반영합니다. 관리자는 `settings.read`로 `GET /admin/settings?defaults=1`에서 값과 편집기 기본값을 조회하고 `settings.update`로 `PUT /admin/settings`에 변경한 항목을 보냅니다. 저장된 공개 설정은 `GET /public/settings`에서 확인할 수 있습니다.
+
+| 항목 | 동작 |
+| --- | --- |
+| `page_content`, `home_layout` | 기본값과 다른 문구, 홈 여섯 영역의 순서·노출 여부. 점검 중에는 점검 문구만 공개 |
+| `header_links`, `footer_links`, `technology_aliases` | 메뉴 이름과 주소, 이전 프로젝트 필터명과 현재 기술명 |
+| `hero_image_light`, `hero_image_dark` | 홈의 테마별 이미지. 일반 설정 이미지와 같은 참조 및 정리 절차 적용 |
+| `home_post_limit`, `home_project_limit`, `rss_item_limit` | 각각 1~50. 추천 목록은 표시 순서가 작은 항목부터 조회 |
+| `blog_featured_limit`, `blog_tag_limit`, `home_technology_limit` | 0~50. 0이면 해당 영역이나 태그 숨김 |
+| `canonical_scope` | `home`은 홈에만 정규 주소 적용. `site`는 경로 없는 HTTPS 주소를 공개 링크, 사이트맵, RSS에 사용 |
+| `mail_settings`, `ai_settings` | 관리자만 조회. SMTP 자격 증명과 AI 키는 서버에서 관리 |
+| `upload_max_mib`, `allowed_file_types` | 업로드 제약. `files.create` 권한으로 `GET /admin/upload/policy`에서 적용 중인 바이트 한도와 형식 확인 |
+
 #### 홈 대표 PR 설정
 
-`contributions.update` 권한으로 `PUT /admin/contributions/showcase`에 다음 세 필드를 함께 보냅니다.
+`contributions.update` 권한으로 `PUT /admin/contributions/showcase`에 다음 값을 보냅니다.
 
 | 필드 | 값 |
 | --- | --- |
-| `featured_ids` | 등록된 기여 ID를 표시 순서대로 나열한 배열. 중복 없이 최대 3개이며 빈 배열도 허용합니다. |
+| `limit` | 대표 PR 개수. 1~20이며 생략하면 3입니다. |
+| `featured_ids` | 등록된 기여 ID를 표시 순서대로 나열합니다. 중복 없이 `limit`개까지 선택하며 빈 배열도 허용합니다. |
 | `pulls_url` | GitHub 저장소의 PR 탭에서 `is:pr author:계정명`으로 검색한 HTTPS 주소. 빈 문자열이면 버튼을 숨깁니다. |
 | `project_name` | 버튼에 표시할 이름. 최대 40자이며 빈 문자열이면 기본 문구를 사용합니다. |
 
-기존 `site_settings`의 비공개 JSON 항목 `contribution_showcase`에 저장합니다. 관리 목록의 `showcase`가 `null`인 최초 상태에서만 최근 3개를 사용합니다. 저장 후에는 선택된 항목 중 남아 있는 기여만 공개합니다. 공개 응답의 `data`는 대표 PR 배열이며 `showcase`에는 링크와 표시명만 포함됩니다. 전체 목록은 관리 API에서 조회합니다.
+기존 `site_settings`의 비공개 JSON 항목 `contribution_showcase`에 저장합니다. 관리 목록의 `showcase`가 `null`인 최초 상태에서만 최근 3개를 사용합니다. 저장 후에는 선택된 항목 중 남아 있는 기여만 공개합니다. 공개 응답의 `data`는 대표 PR 배열이며 `showcase`에는 링크와 표시명, 지정한 경우 표시 개수가 포함됩니다. 전체 목록은 관리 API에서 조회합니다.
 
 ### 방문 통계
 
@@ -678,7 +694,7 @@ server {
 - 먼저 `migrations/014_managed_images.sql`을 적용한다. `media_files`는 파일별 해시와 용량, 보관 기한을 관리하고 `media_usage`는 글, 프로젝트, 개인 정보, 설정별로 사용처를 기록한다. 외부 URL은 다운로드 입력으로만 쓴다.
 - 웹과 API가 같은 `uploads/images/.media`를 읽어야 한다. 운영에서는 배포 경로와 분리된 `/srv/portfolio2/shared/uploads/images/.media`를 쓴다. 로컬 경로를 바꾸면 두 서비스에 같은 `PORTFOLIO_MEDIA_ROOT` 절대 경로를 설정한다. 공개 정적 파일 경로에 연결하지 않는다.
 - 애니메이션 GIF는 H.264 인코더(libx264)가 있는 FFmpeg가 필요하다. 실행 경로는 `FFMPEG_PATH`, `/srv/portfolio2/shared/bin/ffmpeg`, PATH의 `ffmpeg` 순으로 결정한다. 실행 사용자의 임시 디렉터리에 쓰기 권한이 필요하다.
-- 관리자 파일 권한이 있는 경우 JPEG, PNG, WebP, GIF 파일을 `POST /admin/upload/image`의 `image` 필드로 보낼 수 있다. 파일당 기본 20MiB이며, 변경 시 관리자 웹의 `FILE_UPLOAD.MAX_SIZE`와 프록시의 multipart 요청 상한도 맞춘다. 사이트별 허용 형식도 적용한다.
+- 관리자 파일 권한이 있는 경우 JPEG, PNG, WebP, GIF 파일을 `POST /admin/upload/image`의 `image` 필드로 보낼 수 있다. 기본값은 파일당 20MiB이다. 관리자는 1~50MiB 범위에서 용량과 형식을 지정한다. 서버의 `UPLOAD_MAX_FILE_SIZE`를 지정하면 해당 상한도 적용된다. 프록시의 요청 한도는 별도이다.
 - 관리자 저장 시 공개 HTTPS 이미지 주소를 한 번에 최대 32개, 합계 80MiB까지 가져온다. 가져오기와 무결성 확인을 통과한 뒤 본문과 이미지 참조를 함께 저장한다. 출처는 기록하지 않는다. 원본을 수정하지 않고 별도 WebP 미리보기, GIF용 Brotli 전송 파일, 애니메이션 재생용 MP4를 만든다.
 - 원본과 파생 파일이 모두 정상이라면 같은 SHA-256의 이미지를 그대로 사용한다. 공개 요청마다 게시 상태를 확인한다. 초안, 비공개 글도 파일을 보관한다. 마지막 참조가 사라진 시각 또는 미사용 업로드 시각부터 7일 뒤 정리 대상이 된다. 정리 작업은 15분 간격으로 최대 25건씩 처리하며 삭제 직전에 실제 콘텐츠도 확인한다. 수동 삭제 API는 구형 업로드만 지원한다.
 - DB와 공유 파일은 함께 백업하고 복구한다. 격리 DB 회귀 검사는 외부 접속을 차단한 테스트 MariaDB의 소켓을 `MEDIA_TEST_SOCKET`으로 지정한 뒤 `npm run test:media`로 실행한다.

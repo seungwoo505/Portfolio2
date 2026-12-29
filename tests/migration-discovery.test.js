@@ -12,21 +12,26 @@ const migrationNames = [
     '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
     '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql',
     '010_text_storage.ts', '011_visitor_stats.sql', '012_visitor_log_history.sql', '013_public_list_indexes.ts',
-    '014_managed_images.sql', '015_media_stream.sql'
+    '014_managed_images.sql', '015_media_stream.sql', '016_managed_content.ts'
 ];
 
-const createFixture = (t, { applied = [], failSql, columns = [], duplicate = false } = {}) => {
+const createFixture = (t, { applied = [], failSql, columns = [], duplicate = false, hasHistoryTable = false } = {}) => {
     const names = new Set(applied);
     const statements = [];
     const recorded = [];
     let closed = 0;
     const connection = {
+        async query(sql) { return this.execute(sql); },
+        async beginTransaction() {},
+        async commit() {},
+        async rollback() {},
         async execute(sql, params = []) {
             const normalized = sql.replace(/\s+/g, ' ').trim();
             statements.push({ sql: normalized, params });
             if (normalized.startsWith('SELECT id FROM schema_migrations')) {
                 return [params.some(name => names.has(name)) ? [{ id: 1 }] : []];
             }
+            if (normalized.includes('FROM information_schema.TABLES')) return [hasHistoryTable ? [{ present: 1 }] : []];
             if (normalized.includes('FROM information_schema.COLUMNS')) return [columns];
             if (duplicate && normalized.includes('HAVING COUNT(*) > 1')) return [[{ conflict: 1 }]];
             if (failSql && normalized.includes(failSql)) throw new Error('migration failed');
@@ -135,9 +140,11 @@ test('이전 JS 적용 기록은 같은 이름의 TS 마이그레이션 재실�
     await runMigration();
     assert.deepEqual(fixture.recorded, migrationNames.slice(5));
     assert.deepEqual([...fixture.names], [...applied, ...fixture.recorded], '기존 이력을 변경하지 않는다');
-    assert.deepEqual(fixture.statements.filter(({ sql }) => /^ALTER TABLE (blog_posts|projects|experiences) /.test(sql)).map(({ sql }) => sql), [
-        'ALTER TABLE experiences ADD COLUMN achievements JSON NULL'
-    ]);
+    const changes = fixture.statements.filter(({ sql }) => /^ALTER TABLE (blog_posts|projects|experiences) /.test(sql));
+    assert.equal(changes.length, 3);
+    assert.equal(changes[0].sql, 'ALTER TABLE experiences ADD COLUMN achievements JSON NULL');
+    assert.match(changes[1].sql, /^ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_operating/);
+    assert.match(changes[2].sql, /^ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS home_order/);
     assert.equal(fixture.closed, 1);
 });
 
@@ -166,4 +173,25 @@ test('TS 마이그레이션 실패는 적용 기록을 남기지 않고 연결�
     await runMigration();
     assert.deepEqual(fixture.recorded, migrationNames);
     assert.equal(fixture.closed, 2);
+});
+
+test('단일 변경을 지정하면 이력이 비어 있어도 초기 관리자와 샘플 데이터를 다시 생성하지 않는다', async t => {
+    const fixture = createFixture(t);
+    const name = '016_managed_content.ts';
+    await runMigration(name);
+    await runMigration(name);
+    await assert.rejects(runMigration('../' + name), /파일명/);
+    assert.deepEqual(fixture.recorded, [name]);
+    assert.equal(fixture.closed, 3);
+    assert.equal(fixture.statements.some(({ sql }) => /admin_users|admin_permissions|open_source_contributions/.test(sql)), false);
+    assert.ok(fixture.statements.some(({ sql }) => sql.startsWith('CREATE TABLE IF NOT EXISTS schema_migrations')));
+});
+
+test('기존 이력표가 있으면 CREATE 권한 없이 016만 적용하고 재실행을 건너뛴다', async t => {
+    const fixture = createFixture(t, { hasHistoryTable: true, failSql: 'CREATE TABLE' });
+    const name = '016_managed_content.ts';
+    await runMigration(name);
+    await runMigration(name);
+    assert.deepEqual(fixture.recorded, [name]);
+    assert.equal(fixture.statements.filter(({ sql }) => sql.startsWith('ALTER TABLE skills')).length, 1);
 });

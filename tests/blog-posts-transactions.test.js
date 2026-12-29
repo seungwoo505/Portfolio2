@@ -10,7 +10,7 @@ test('필수 항목만으로 글을 생성할 때 DB에 undefined를 전달하�
     assert.equal(postId, 101);
     assert.equal(insert.params.includes(undefined), false);
     assert.deepEqual(insert.params.slice(3, 11), [null, '본문', null, null, null, null, false, false]);
-    assert.deepEqual(insert.params.slice(12), [null, null, null, null]);
+    assert.deepEqual(insert.params.slice(12), [null, null, null, null, 0, 'auto']);
 });
 
 test('새 글과 초안 공개는 같은 한국 시각을 저장하고 공개 글을 다시 저장하면 발행일을 보존한다', async t => {
@@ -21,7 +21,7 @@ test('새 글과 초안 공개는 같은 한국 시각을 저장하고 공개 �
     const insert = fixture.operations.find(operation => operation.sql.startsWith('insert into blog_posts'));
     const update = fixture.operations.find(operation => operation.sql.startsWith('update blog_posts set'));
 
-    assert.equal(insert.params.at(-1), '2026-11-15 00:00:01');
+    assert.equal(insert.params[15], '2026-11-15 00:00:01');
     assert.match(update.sql, /published_at = coalesce\(published_at, \?\)/);
     assert.equal(update.params.at(-2), '2026-11-15 00:00:01');
 });

@@ -17,6 +17,7 @@
     "typecheck": "npm run check:types",
     "test:unit": "node --import tsx --test tests/*.test.js",
     "test:cluster": "node --import tsx --test tests/integration/cluster.test.js",
+    "test:content": "node --import tsx --test tests/integration/managed-content.test.js",
     "test:media": "node --import tsx --test tests/integration/managed-media.test.js",
     "test:analytics": "node --import tsx --test tests/integration/visitor-analytics.test.js",
     "test": "npm run check && npm run check:types && npm run test:unit",

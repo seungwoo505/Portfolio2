@@ -21,7 +21,7 @@ export function isPublicAddress(value: string) {
     return true;
 }
 
-function read(url: URL, ip: Address, signal: AbortSignal) {
+function read(url: URL, ip: Address, signal: AbortSignal, maxBytes = uploadMaxFileSize) {
     return new Promise<Download>((resolve, reject) => {
         // 새 연결은 검사한 주소 하나만 사용하고 인증서와 Host는 원래 도메인으로 확인한다.
         const pinned: LookupFunction = (_host, _options, callback) => callback(null, ip.address, ip.family);
@@ -43,7 +43,7 @@ function read(url: URL, ip: Address, signal: AbortSignal) {
                 response.destroy();
                 return;
             }
-            if (Number(headers['content-length']) > uploadMaxFileSize) {
+            if (Number(headers['content-length']) > maxBytes) {
                 reject(oversized());
                 response.destroy();
                 return;
@@ -53,7 +53,7 @@ function read(url: URL, ip: Address, signal: AbortSignal) {
             response.on('error', reject);
             response.on('data', (part: Buffer) => {
                 size += part.length;
-                if (size > uploadMaxFileSize) {
+                if (size > maxBytes) {
                     reject(oversized());
                     response.destroy();
                 } else parts.push(part);
@@ -67,7 +67,7 @@ function read(url: URL, ip: Address, signal: AbortSignal) {
     });
 }
 
-export async function downloadImage(input: string, deps = { lookup, read }, signal = AbortSignal.timeout(15_000)) {
+export async function downloadImage(input: string, deps = { lookup, read }, signal = AbortSignal.timeout(15_000), maxBytes = uploadMaxFileSize) {
     try {
         let url = new URL(input);
         for (let n = 0; n <= 4; n++) {
@@ -78,7 +78,7 @@ export async function downloadImage(input: string, deps = { lookup, read }, sign
             const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await deps.lookup(host, { all: true });
             if (!addresses.length || !addresses.every(({ address }) => isPublicAddress(address))) throw invalid();
             const ip = addresses.find(item => item.family === 4) || addresses[0];
-            const result = await deps.read(url, ip, signal);
+            const result = await deps.read(url, ip, signal, maxBytes);
             if ('body' in result) return result;
             url = new URL(result.redirect, url);
         }

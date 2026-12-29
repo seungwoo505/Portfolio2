@@ -1,12 +1,10 @@
 import type { Transporter } from 'nodemailer';
+import type { MailSettings } from './editor-settings';
 
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const nodemailer = require('nodemailer');
 const logger = require('../log');
-
-const sender = 'noreply@noonday.io';
-const owner = 'seungwoo@noonday.io';
 
 type Inquiry = { id: number; name: string; email: string; subject: string; message: string };
 
@@ -42,42 +40,37 @@ function loadContactTransport(file = '/etc/portfolio2/contact-mail.json'): Trans
     }
 }
 
-async function sendContactEmails(transport: Transporter, { id, name, email, subject, message }: Inquiry) {
+async function sendContactEmails(transport: Transporter, { id, name, email, subject, message }: Inquiry, config: MailSettings) {
     const displayName = name.replace(/[\r\n]+/g, ' ');
-    const title = subject.replace(/[\r\n]+/g, ' ') || '(제목 없음)';
+    const title = subject.replace(/[\r\n]+/g, ' ') || config.noSubject;
+    const fields = { id: String(id), name: displayName, email, subject: title, message };
+    const render = (template: string) => template.replace(/\{\{(name|email|subject|message|id)\}\}/g,
+        (_token, field: keyof typeof fields) => fields[field]);
+    const header = (template: string) => render(template).replace(/[\x00-\x1f\x7f]+/g, ' ');
+    const { owner, sender, senderName } = config;
     const mails = [
         {
             recipient: 'visitor',
             to: email,
             replyTo: owner,
-            subject: '[noonday] 문의가 접수되었습니다',
+            subject: header(config.visitorSubject),
             headers: { 'Auto-Submitted': 'auto-replied' },
-            text: [
-                `${displayName} 님, 문의해 주셔서 감사합니다.`,
-                '보내주신 내용은 아래와 같습니다.',
-                '',
-                title,
-                message,
-                '',
-                '덧붙이실 내용이 있으면 이 메일에 답장해 주세요.',
-                '',
-                '※ 직접 남긴 문의가 아니라면 답장하거나 본문의 링크를 열지 마세요.'
-            ].join('\n')
+            text: render(config.visitorBody)
         },
         {
             recipient: 'owner',
             to: owner,
             replyTo: email,
             messageId: `<${randomUUID()}@api.noonday.io>`,
-            subject: `[문의] ${title} · 포트폴리오`,
+            subject: header(config.ownerSubject),
             headers: { 'Auto-Submitted': 'auto-generated' },
-            text: `${displayName} <${email}>\n\n${message}`
+            text: render(config.ownerBody)
         }
     ];
 
     await Promise.all(mails.map(async ({ recipient, ...mail }) => {
         try {
-            const info = await transport.sendMail({ from: { name: 'noonday', address: sender }, ...mail });
+            const info = await transport.sendMail({ from: { name: senderName, address: sender }, ...mail });
             if (info?.rejected?.length) logger.warn('문의 메일 수신 거절', { contactId: id, recipient });
         } catch {
             logger.error('문의 메일 발송 실패', { contactId: id, recipient });

@@ -105,12 +105,15 @@ const normalizeSkillPayload = (body: Record<string, any> = {}, { requireRequired
         payload.years_of_experience = null;
     }
 
-    for (const field of ['icon', 'color']) {
+    if (body.usage_example != null && typeof body.usage_example !== 'string') {
+        return { error: '활용 사례를 문자열로 입력해 주세요.' };
+    }
+    for (const field of ['icon', 'color', 'usage_example']) {
         const error = setStringField(payload, body, field);
         if (error) {
             return { error };
         }
-        if (requireRequired && !hasOwn(payload, field)) {
+        if (requireRequired && field !== 'usage_example' && !hasOwn(payload, field)) {
             payload[field] = null;
         }
     }
@@ -135,7 +138,7 @@ const normalizeSkillPayload = (body: Record<string, any> = {}, { requireRequired
         payload.is_featured = false;
     }
 
-    const error = validateTextFields(payload, { name: 100, icon: 100, color: 7 });
+    const error = validateTextFields(payload, { name: 100, icon: 100, color: 7, usage_example: 1000 });
     return error ? { error } : { data: payload };
 };
 

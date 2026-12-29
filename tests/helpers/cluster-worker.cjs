@@ -10,6 +10,8 @@ app.locals.contactTransport = { sendMail: async () => { mails++; return { reject
 app.get('/mails', (_req, res) => res.json(mails));
 app.use('/routes', express.json(), loadPublicRoute({
     CacheUtils: cache,
+    SiteSettings: { getValue: async key => key === 'mail_settings'
+        ? { enabled: true, sender: 'sender@example.org', owner: 'owner@example.org' } : true },
     Projects: {
         getPublishedViewTarget: async () => ({ id: 1, view_count: 10 }),
         incrementView: async () => true

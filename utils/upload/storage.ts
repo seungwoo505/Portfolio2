@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 const multer = require('multer');
 const crypto = require('crypto');
 const logger = require('../../log');
-const { parseIntegerEnv } = require('../env-number');
+import { defaultUploadBytes as uploadMaxFileSize, mib } from '../editor-settings';
 const {
     ensureUploadImageDir,
     sanitizeBaseName,
@@ -19,12 +19,7 @@ type UploadError = Error & {
 
 type MulterCallback = (error: UploadError | null, value?: string | boolean) => void;
 
-const defaultUploadMaxFileSize = 20 * 1024 * 1024;
-const uploadMaxFileSize = parseIntegerEnv(process.env.UPLOAD_MAX_FILE_SIZE, {
-    fallback: defaultUploadMaxFileSize,
-    min: 1024 * 1024,
-    max: 50 * 1024 * 1024
-});
+const defaultUploadMaxFileSize = 20 * mib;
 // Busboy의 잘못된 multipart 입력 오류는 별도 타입이나 코드 없이 전달된다.
 const multipartInputErrorMessages = new Set([
     'Multipart: Boundary not found',
@@ -73,11 +68,11 @@ const upload = multer({
     }
 });
 
-const managedUpload = multer({
+const managedUpload = (maxBytes: number) => multer({
     defParamCharset: 'utf8',
     storage: multer.memoryStorage(),
     fileFilter,
-    limits: { fileSize: uploadMaxFileSize, files: 1, fields: 0 }
+    limits: { fileSize: maxBytes + 1, files: 1, fields: 0 }
 });
 
 const sendUploadError = (res: Response, error: UploadError) => {
@@ -87,7 +82,7 @@ const sendUploadError = (res: Response, error: UploadError) => {
         }
         const sizeLimitExceeded = error.code === 'LIMIT_FILE_SIZE';
         return sendError(res, sizeLimitExceeded ? 413 : 400, sizeLimitExceeded
-            ? `이미지 파일 크기는 ${Math.floor(uploadMaxFileSize / 1024 / 1024)}MiB를 초과할 수 없습니다.`
+            ? `이미지 파일 크기는 ${Math.floor((res.locals.uploadMaxBytes ?? uploadMaxFileSize) / 1024 / 1024)}MiB를 초과할 수 없습니다.`
             : error.message || '이미지 업로드 요청이 올바르지 않습니다.');
     }
 
@@ -114,7 +109,7 @@ const sendUploadError = (res: Response, error: UploadError) => {
 };
 
 const uploadImage = (req: Request, res: Response, next: NextFunction) => {
-    const handler = res.locals.managedImage ? managedUpload : upload;
+    const handler = res.locals.managedImage ? managedUpload(res.locals.uploadMaxBytes ?? uploadMaxFileSize) : upload;
     handler.single('image')(req, res, (error: UploadError | undefined) => {
         if (!error) {
             return next();

@@ -1,3 +1,4 @@
+import { mailSettings } from '../../utils/editor-settings';
 import type { Request, Response, Router } from 'express';
 
 const express = require('express');
@@ -90,7 +91,8 @@ router.get('/contact/status', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     try {
         const enabled = await isContactFormEnabled();
-        return sendSuccess(res, enabled && req.app.locals.contactTransport ? { enabled, emailCopy: true } : { enabled });
+        const copy = enabled && req.app.locals.contactTransport && mailSettings(await SiteSettings.getValue('mail_settings'));
+        return sendSuccess(res, copy ? { enabled, emailCopy: true } : { enabled });
     } catch (error) {
         return fail(res, error, req, '문의 접수 설정을 확인하지 못했습니다.');
     }
@@ -299,7 +301,7 @@ router.post('/contact', async (req: Request, res: Response) => {
         }
 
         const pending = req.app.locals.pendingContactNotifications;
-        const notification = notifyContact(req.app.locals.contactTransport, { id, name, email, subject, message });
+        const notification = notifyContact(req.app.locals.contactTransport, { id, name, email, subject, message }, SiteSettings);
         pending?.add(notification);
         void notification.finally(() => pending?.delete(notification));
         if (!isRequestActive()) return;

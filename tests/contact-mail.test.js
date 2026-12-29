@@ -10,7 +10,8 @@ const { requestJson } = require('./helpers/http-route-server');
 
 const inquiry = { name: '방문자', email: ' Guest+web@Example.org ', subject: '함께할 프로젝트', message: '안녕하세요.\n원문을 확인해 주세요.' };
 
-function contactRoute(transport, { save = async () => 17, enabled = true } = {}) {
+const legacyMail = { enabled: true, sender: 'noreply@noonday.io', owner: 'seungwoo@noonday.io' };
+function contactRoute(transport, { save = async () => 17, enabled = true, mail = legacyMail } = {}) {
     const router = express.Router();
     router.use((req, _res, next) => {
         req.app.locals.contactTransport = transport;
@@ -18,7 +19,7 @@ function contactRoute(transport, { save = async () => 17, enabled = true } = {})
     });
     router.use(loadPublicRoute({
         ContactMessages: { createWithRateLimit: save },
-        SiteSettings: { getValue: async () => enabled }
+        SiteSettings: { getValue: async key => key === 'mail_settings' ? mail : enabled }
     }));
     return router;
 }
@@ -221,4 +222,50 @@ test('운영 모드에서 보호된 전용 설정만 읽고 SMTP 연결에는 TL
     assert.equal(transport.options.disableFileAccess, true);
     assert.equal(transport.options.disableUrlAccess, true);
     transport.close();
+});
+
+test('메일 설정을 끄거나 발신 주소가 없을 때도 문의는 저장하고 사본 안내를 숨긴다', async () => {
+    for (const mail of [null, { ...legacyMail, enabled: false }, { ...legacyMail, sender: '' }]) {
+        let saved = 0;
+        let sent = 0;
+        const router = contactRoute({ sendMail: async () => { sent++; } }, { mail, save: async () => ++saved });
+        const state = await requestJson(router, '/contact/status');
+        assert.deepEqual(state.body.data, { enabled: true });
+        assert.equal((await post(router)).status, 201);
+        assert.equal(saved, 1);
+        assert.equal(sent, 0);
+    }
+});
+
+test('저장된 발신자·수신자·템플릿을 사용해 변수는 한 번만 치환한다', async () => {
+    const { sendContactEmails } = require('../utils/contact-mail');
+    const { mailDefaults } = require('../utils/editor-settings');
+    const deliveries = [];
+    const config = {
+        ...mailDefaults, enabled: true, senderName: '나의 사이트', sender: 'send@example.org', owner: 'team@example.org',
+        visitorSubject: '{{name}} 님의 문의 #{{id}}', visitorBody: '{{subject}}\n{{message}}',
+        ownerSubject: '{{email}} {{subject}}', ownerBody: '{{id}} {{name}} {{message}}'
+    };
+    await sendContactEmails({ sendMail: async mail => deliveries.push(mail) }, {
+        id: 42, name: '테스트\r\n이름', email: 'guest@example.org', subject: '{{name}}\n제목', message: '문자 그대로 {{email}}'
+    }, config);
+    const [receipt, alert] = deliveries;
+    assert.equal(deliveries.length, 2);
+    assert.deepEqual(receipt.from, { name: config.senderName, address: config.sender });
+    assert.equal(receipt.replyTo, config.owner);
+    assert.equal(receipt.subject, '테스트 이름 님의 문의 #42');
+    assert.equal(receipt.text, '{{name}} 제목\n문자 그대로 {{email}}');
+    assert.equal(alert.to, config.owner);
+    assert.equal(alert.subject, 'guest@example.org {{name}} 제목');
+    assert.equal(alert.text, '42 테스트 이름 문자 그대로 {{email}}');
+});
+
+test('문의 제목을 비워 두면 관리자가 지정한 대체 문구를 사용한다', async () => {
+    const { sendContactEmails } = require('../utils/contact-mail');
+    const { mailDefaults } = require('../utils/editor-settings');
+    const deliveries = [];
+    await sendContactEmails({ sendMail: async mail => deliveries.push(mail) }, {
+        ...inquiry, subject: '', id: 18
+    }, { ...mailDefaults, ...legacyMail, noSubject: '제목 미기재', ownerSubject: '{{subject}}' });
+    assert.equal(deliveries[1].subject, '제목 미기재');
 });

@@ -32,7 +32,7 @@ module.exports = {
             FROM skills s
             LEFT JOIN skill_categories sc ON s.category_id = sc.id
             WHERE s.is_featured = TRUE
-            ORDER BY sc.display_order ASC, s.display_order ASC, s.name ASC
+            ORDER BY s.display_order ASC, sc.display_order ASC, s.name ASC
         `);
     },
 

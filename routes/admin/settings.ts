@@ -1,3 +1,4 @@
+import { editorDefaults } from '../../utils/editor-settings';
 import { imageSettings } from '../../utils/upload/content';
 import { prepareContent, mediaFailure } from './uploads/managed';
 const express = require('express');
@@ -18,7 +19,12 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *       - Admin - Settings
  *     security:
  *       - bearerAuth: []
- *     description: '필요 권한: settings.read.'
+ *     description: '필요 권한: settings.read. 비공개 설정이 포함되어 캐시할 수 없습니다.'
+ *     parameters:
+ *       - in: query
+ *         name: defaults
+ *         description: 1이면 편집기에 필요한 기본값과 서버 제한을 함께 조회합니다.
+ *         schema: { type: integer, enum: [1] }
  *     responses:
  *       '200':
  *         description: 성공
@@ -32,6 +38,14 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *                   example: true
  *                 message:
  *                   type: string
+ *                 defaults:
+ *                   type: object
+ *                   properties:
+ *                     mail_settings: { type: object }
+ *                     ai_settings: { type: object }
+ *                     keywordCeiling: { type: integer }
+ *                     uploadCeiling: { type: integer }
+ *                     upload_max_mib: { type: integer }
  *                 data:
  *                   type: object
  *                   additionalProperties:
@@ -128,8 +142,12 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *                 example:
  *                   site_title:
  *                     value: Portfolio
- *                   page_size:
- *                     value: 20
+ *                   page_content:
+ *                     value: { homeProjectsTitle: 대표 작업 }
+ *                     type: json
+ *                     is_public: true
+ *                   upload_max_mib:
+ *                     value: 10
  *                     type: number
  *                     is_public: false
  *             required:
@@ -179,6 +197,7 @@ router.get('/settings', authenticateToken, requirePermission('settings.read'), a
 
         res.json({
             success: true,
+            ...(req.query.defaults === '1' && { defaults: editorDefaults }),
             data: settings
         });
     } catch (error) {

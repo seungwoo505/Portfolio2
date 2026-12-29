@@ -4,7 +4,7 @@ const express = require('express');
 const {
     authenticateToken,
     canRespond,
-    contentAiService,
+    configuredService,
     getPlainBody,
     logAiError,
     normalizeMaxKeywords,
@@ -61,7 +61,7 @@ const router: Router = express.Router();
  *                 type: integer
  *                 minimum: 1
  *                 default: 10
- *                 description: 기본 허용 범위 1~20. AI_MAX_KEYWORDS로 최대값을 변경할 수 있으며 정수 문자열도 허용합니다.
+ *                 description: 생략 시 관리자 설정을 사용합니다. 기본 허용 범위 1~20. AI_MAX_KEYWORDS로 최대값을 변경할 수 있으며 정수 문자열도 허용합니다.
  *             required:
  *               - content
  *     responses:
@@ -133,12 +133,13 @@ router.post('/ai/keywords',
     async (req: Request, res: Response) => {
         try {
             const body = getPlainBody(req);
-            const { content, maxKeywords = 10, techTags = [] } = body;
+            const { content, maxKeywords, techTags = [] } = body;
             const validatedContent = validateContent(content, '키워드를 추출할 내용이 없습니다.');
-            const normalizedMaxKeywords = normalizeMaxKeywords(maxKeywords);
             const normalizedTechTags = normalizeTechTags(techTags);
             const preprocessedContent = preprocessContent(validatedContent);
 
+            const contentAiService = await configuredService();
+            const normalizedMaxKeywords = normalizeMaxKeywords(maxKeywords === undefined ? contentAiService.settings.keywordCount : maxKeywords);
             const keywords = await withTimeout(req, res, (signal: AbortSignal) =>
                 contentAiService.extractKeywords(preprocessedContent, normalizedMaxKeywords, normalizedTechTags, signal)
             ) as string[];

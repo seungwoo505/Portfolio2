@@ -1,3 +1,4 @@
+import { aiDefaults } from '../../utils/editor-settings';
 import type { ContentAiServiceContext, ProtectedTerms, TechTag } from './types';
 import { buildProviderInput, requestOpenAIText, restoreProtectedTerms } from './openai';
 import { keywordInstructions } from './keywords/prompt';
@@ -14,7 +15,7 @@ export function cleanKeywords(service: ContentAiServiceContext, candidates: stri
 }
 
 const extractKeywords = async function (
-    this: ContentAiServiceContext, content: string, maxKeywords = 10, techTags: TechTag[] = [], signal?: AbortSignal
+    this: ContentAiServiceContext, content: string, maxKeywords = (this.settings ?? aiDefaults).keywordCount, techTags: TechTag[] = [], signal?: AbortSignal
 ): Promise<string[]> {
     signal?.throwIfAborted();
     const provider = this.provider;

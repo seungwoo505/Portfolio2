@@ -1,3 +1,4 @@
+import { validCanonicalPair } from '../../utils/editor-settings';
 import { syncImages } from '../media';
 import { imageSettings } from '../../utils/upload/content';
 const {
@@ -46,6 +47,17 @@ module.exports = {
         return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
             const updatedSettings = [];
+            if (settings.canonical_scope || settings.canonical_url) {
+                const rows = await db.query(
+                    "SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('canonical_scope', 'canonical_url') FOR UPDATE"
+                );
+                const current = Object.fromEntries(rows.map(row => [row.setting_key, row.setting_value]));
+                if (!validCanonicalPair(settings.canonical_scope?.value ?? current.canonical_scope,
+                    settings.canonical_url?.value ?? current.canonical_url)) {
+                    throw Object.assign(new Error('전체 적용 시 정규 URL은 경로가 없는 HTTPS 도메인을 입력해 주세요.'),
+                        { code: 'INVALID_SETTING_VALUE' });
+                }
+            }
 
             for (const [key, config] of Object.entries(settings) as Array<[string, Record<string, any>]>) {
                 const existing = await db.querySingle(

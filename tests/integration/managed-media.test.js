@@ -37,6 +37,12 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         const ddl = await fs.readFile(require.resolve('../../migrations/' + name), 'utf8');
         for (const sql of ddl.split(';').filter(s => s.trim())) await pool.execute(sql);
     }
+    const connection = await pool.getConnection();
+    try {
+        await require('../../migrations/016_managed_content.ts').up(connection);
+    } finally {
+        connection.release();
+    }
     stubRootModule('db.ts', pool);
     stubRootModule('log.ts', new Proxy(createNoopLogger(), {
         get: (logger, key) => key === 'redact' ? value => value : logger[key]
@@ -87,6 +93,12 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
     const url = 'https://noonday.io/api/media/' + filename;
     const dir = join(root, hash(gif));
     const metadata = code => request('/public/media/' + filename, 'GET', undefined, null, code);
+    await t.test('빈 설치는 기존 사이트의 메일 수신 주소와 기술 별칭을 자동으로 활성화하지 않는다', async () => {
+        const settings = await request('/admin/settings?defaults=1');
+        assert.equal(settings.mail_settings, undefined);
+        assert.equal(settings.technology_aliases, undefined);
+        assert.equal(settings.page_content, undefined);
+    });
     const { cleanupImages } = require('../../models/media-cleanup');
     const file = () => first('SELECT * FROM media_files WHERE filename = ?', [filename]);
     await t.test('인증·권한·바이트 경계·실제 이미지 형식 및 직접 업로드 중복', async () => {
@@ -164,8 +176,37 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         await request(project, 'PUT', { title: '실패', featured_image: url.replace(hash(gif), '0'.repeat(64)) }, 'super_admin', 400);
         assert.equal((await request(project)).title, input.title);
         assert.ok(!JSON.stringify(await query('SELECT * FROM media_usage')).includes('.example'));
-        await request(project, 'PUT', { is_published: false });
+        const legacy = hash(gif) + '.gif';
+        const cover = '/public/projects/covers/' + legacy;
+        await request(cover, 'GET', undefined, null, 404);
+        await request(project, 'PUT', { legacy_cover_file: legacy });
+        assert.deepEqual(await request(cover), { file: filename });
+        await request(project, 'PUT', { featured_image: null });
+        await request(cover, 'GET', undefined, null, 404);
+        await request(project, 'PUT', { featured_image: url, is_published: false });
+        await request(cover, 'GET', undefined, null, 404);
         await metadata(404);
+    });
+    await t.test('관리자 정책은 새 업로드와 외부 이미지에 적용하고 두 테마의 기존 이미지는 유지한다', async () => {
+        const set = settings => request('/admin/settings', 'PUT', { settings });
+        await request('/admin/upload/policy', 'GET', undefined, 'editor', 403);
+        await set({ hero_image_light: { value: url }, hero_image_dark: { value: url } });
+        await metadata(200);
+        await set({ upload_max_mib: { value: 1 }, allowed_file_types: { value: ['png'] } });
+        assert.deepEqual(await request('/admin/upload/policy'), { maxBytes: 1048576, formats: ['png'] });
+        await upload(gif, 'super_admin', 400);
+        await request('/admin/settings', 'PUT', { settings: { hero_image_light: { value: source1 } } }, 'super_admin', 400);
+        const settings = await request('/public/settings');
+        assert.equal(settings.hero_image_light, url);
+        assert.equal(settings.hero_image_dark, url);
+        assert.equal(settings.upload_max_mib, undefined);
+        assert.equal(settings.mail_settings, undefined);
+        await set({ hero_image_light: { value: '' } });
+        await metadata(200);
+        await set({ hero_image_dark: { value: '' }, allowed_file_types: { value: ['gif', 'png'] } });
+        await metadata(404);
+        await upload(Buffer.alloc(1048577), 'super_admin', 413);
+        await set({ upload_max_mib: { value: 20 } });
     });
     await t.test('동시에 갤러리와 본문을 편집해도 마지막 참조가 정확히 남는다', async () => {
         const large = (await first('SELECT filename FROM media_files WHERE filename != ?', [filename])).filename;

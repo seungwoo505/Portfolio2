@@ -1,3 +1,5 @@
+import type { AiSettings } from '../../utils/editor-settings';
+
 type TechTagObject = {
     name?: string;
 };
@@ -20,6 +22,7 @@ export type OpenAIConfig = { apiKey: string; model: string };
 
 export type ContentAiServiceContext = {
     provider?: OpenAIConfig;
+    settings?: AiSettings;
     cleanMarkdown(content: string): string;
     cleanMarkdownWithProtection(content: string, techTags?: TechTag[]): Promise<CleanMarkdownResult>;
     fallbackSummary(content: string, maxLength?: number): string;

@@ -1,5 +1,6 @@
 import type { Request, Response, Router } from 'express';
 import { publicPage, projectProjection, bodyText, preview } from './common/projections';
+import { mediaFilename } from '../../utils/upload/content';
 import { publicContentDates } from '../../utils/content-dates';
 
 const express = require('express');
@@ -18,6 +19,45 @@ const {
 
 const router: Router = express.Router();
 router.use('/projects', preventContentCaching);
+
+/**
+ * @swagger
+ * /public/projects/covers/{file}:
+ *   get:
+ *     summary: 공개 프로젝트가 현재 사용하는 이전 GIF 표지 확인
+ *     tags: [Projects]
+ *     security: []
+ *     parameters:
+ *       - { in: path, name: file, required: true, schema: { type: string } }
+ *     responses:
+ *       '200':
+ *         description: 일치하는 관리 이미지 파일명
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 success: { type: boolean }
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     file: { type: string }
+ *       '404': { description: 등록되지 않았거나 더 이상 사용하지 않는 표지 }
+ *       '500': { description: 조회 실패 }
+ */
+router.get('/projects/covers/:file', async (req: Request, res: Response) => {
+    const { file } = req.params;
+    const missing = () => notFound(res, '표지를 찾을 수 없습니다.');
+    if (typeof file !== 'string' || !/^[a-f0-9]{64}\.gif$/.test(file)) return missing();
+    try {
+        const project = await Projects.getLegacyCover(file);
+        const current = project && mediaFilename(project.featured_image);
+        return current && (current === file || current === file.replace('.gif', '-p.gif'))
+            ? sendSuccess(res, { file: current }) : missing();
+    } catch (error) {
+        return fail(res, error, req, '이전 표지를 확인하지 못했습니다.');
+    }
+});
 
 /**
  * @swagger
@@ -322,6 +362,8 @@ router.use('/projects', preventContentCaching);
  *                           description: detail에서만 제공하며 자체 표지가 아니면 null입니다.
  *                         featured:
  *                           type: boolean
+ *                         is_operating: { type: integer, enum: [0, 1], description: 현재 운영 표시 }
+ *                         period_label: { type: string, nullable: true, description: 날짜 범위의 표시 문구 }
  *                         is_featured:
  *                           type: integer
  *                           enum:

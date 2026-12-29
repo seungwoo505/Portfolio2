@@ -51,8 +51,8 @@ module.exports = {
             const reading_time = calculateReadingTime(content_text || content);
 
             const query = `
-                INSERT INTO blog_posts (uuid, title, slug, excerpt, content, content_json, content_html, content_text, featured_image, is_published, is_featured, reading_time, meta_title, meta_description, meta_keywords, published_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO blog_posts (uuid, title, slug, excerpt, content, content_json, content_html, content_text, featured_image, is_published, is_featured, reading_time, meta_title, meta_description, meta_keywords, published_at, home_order, heading_mode)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `;
 
             const published_at = is_published ? currentPublicationTime() : null;
@@ -60,7 +60,7 @@ module.exports = {
                 uuid, title, finalSlug, excerpt, content,
                 serializeContentJson(content_json), content_html, content_text,
                 featured_image, is_published || false, is_featured || false,
-                reading_time, meta_title, meta_description, meta_keywords, published_at
+                reading_time, meta_title, meta_description, meta_keywords, published_at, data.home_order ?? 0, data.heading_mode ?? 'auto'
             ].map(value => value === undefined ? null : value);
             const result = await insert(() => db.query(query, values));
 
@@ -124,6 +124,8 @@ module.exports = {
             pushField('featured_image', featured_image);
             pushField('is_published', is_published);
             pushField('is_featured', is_featured);
+            pushField('home_order', data.home_order);
+            pushField('heading_mode', data.heading_mode);
             pushField('meta_title', meta_title);
             pushField('meta_description', meta_description);
             pushField('meta_keywords', meta_keywords);

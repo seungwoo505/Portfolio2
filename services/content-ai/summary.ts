@@ -5,8 +5,7 @@ import { keywordInstructions } from './keywords/prompt';
 
 const { logger } = require('./common');
 
-const defaultSummaryLength = 160;
-const defaultKeywordCount = 10;
+import { aiDefaults } from '../../utils/editor-settings';
 const combinedFormat = {
     type: 'json_schema' as const,
     name: 'content_summary_keywords',
@@ -42,7 +41,7 @@ function parseCombined(text: string): { summary: string; keywords: string[] } {
 
 module.exports = {
     async generateSummary(
-        this: ContentAiServiceContext, content: string, maxLength = defaultSummaryLength, techTags: TechTag[] = [], signal?: AbortSignal
+        this: ContentAiServiceContext, content: string, maxLength = (this.settings ?? aiDefaults).summaryLength, techTags: TechTag[] = [], signal?: AbortSignal
     ): Promise<string> {
         signal?.throwIfAborted();
         const provider = this.provider;
@@ -54,7 +53,7 @@ module.exports = {
                     const result = await requestOpenAIText(provider, {
                         instructions: `${summaryInstructions(maxLength)} 요약문만 반환하세요.`,
                         input: buildProviderInput(prepared),
-                        maxOutputTokens: 256,
+                        maxOutputTokens: Math.max(256, maxLength + 64),
                         signal
                     });
                     const summary = formatSummary(result, prepared.protectedTerms, maxLength);
@@ -72,6 +71,7 @@ module.exports = {
         this: ContentAiServiceContext, content: string, techTags: TechTag[] = [], signal?: AbortSignal
     ): Promise<SummaryKeywordsResult> {
         signal?.throwIfAborted();
+        const { summaryLength: defaultSummaryLength, keywordCount: defaultKeywordCount } = this.settings ?? aiDefaults;
         let summary: string | undefined;
         let keywords: string[] | undefined;
         const provider = this.provider;
@@ -83,7 +83,7 @@ module.exports = {
                     const result = parseCombined(await requestOpenAIText(provider, {
                         instructions: `${summaryInstructions(defaultSummaryLength)}\n${keywordInstructions(defaultKeywordCount)}`,
                         input: buildProviderInput(prepared),
-                        maxOutputTokens: 384,
+                        maxOutputTokens: Math.max(384, defaultSummaryLength + defaultKeywordCount * 20),
                         format: combinedFormat,
                         signal
                     }));
@@ -95,7 +95,7 @@ module.exports = {
                 logger.warn('OpenAI 요약과 키워드 생성에 실패해 로컬 결과를 사용합니다.');
             }
         }
-        summary ??= this.fallbackSummary(content, defaultSummaryLength);
+        summary ??= this.fallbackSummary(content, defaultSummaryLength).slice(0, defaultSummaryLength);
         if (!keywords?.length) keywords = this.fallbackKeywords(content, defaultKeywordCount);
         return { summary, keywords, keywordsString: keywords.join(', ') };
     }

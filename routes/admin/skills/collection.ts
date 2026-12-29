@@ -75,6 +75,7 @@ const router = express.Router();
  *                             type: integer
  *                             description: 표시 순서
  *                             nullable: true
+ *                           usage_example: { type: string, nullable: true, maxLength: 1000, description: 소개 페이지의 기술 활용 사례 }
  *                           is_featured:
  *                             description: DB에서 반환한 0/1 상태값
  *                             type: integer
@@ -170,6 +171,7 @@ const router = express.Router();
  *                 minimum: 0
  *                 default: 0
  *                 maximum: 2147483647
+ *               usage_example: { type: string, nullable: true, maxLength: 1000, description: 소개 페이지의 기술 활용 사례 }
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부. true/false를 사용합니다. 문자열 true/false, 1/0, yes/no, on/off 및 숫자 1/0도 정규화합니다.
@@ -225,6 +227,7 @@ const router = express.Router();
  *                           type: integer
  *                           description: 표시 순서
  *                           nullable: true
+ *                         usage_example: { type: string, nullable: true, maxLength: 1000, description: 소개 페이지의 기술 활용 사례 }
  *                         is_featured:
  *                           description: DB에서 반환한 0/1 상태값
  *                           type: integer

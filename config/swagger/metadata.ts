@@ -82,6 +82,7 @@ const contributionProperties = {
 const contributionLink = {
     type: 'object', additionalProperties: false, required: ['pulls_url', 'project_name'],
     properties: {
+        limit: { type: 'integer', minimum: 1, maximum: MAX_FEATURED, default: 3 },
         pulls_url: { type: 'string', maxLength: 512, description: 'GitHub 저장소의 작성자별 전체 PR 주소. 빈 값이면 링크를 숨깁니다.' },
         project_name: { type: 'string', maxLength: 40, description: '전체 PR 버튼에 표시할 프로젝트명' }
     }

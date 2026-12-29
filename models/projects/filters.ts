@@ -132,7 +132,7 @@ const buildProjectOrderClause = ({ sort, order, projection }) => {
             : sort === 'view_count' ? `COALESCE(p.view_count, 0) ${direction}, ` : '';
         return `ORDER BY ${primary}p.is_featured DESC, p.created_at DESC, p.id DESC`;
     }
-    if (sort === 'display_order') {
+    if (projection === 'home' || sort === 'display_order') {
         return 'ORDER BY p.is_featured DESC, p.display_order ASC, p.created_at DESC, p.id DESC';
     }
 

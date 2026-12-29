@@ -32,14 +32,14 @@ export function normalizeFlags(body: Payload, fields: string[]): string | null {
     return null;
 }
 
-export function normalizeDisplayOrder(body: Payload): string | null {
-    if (!Object.hasOwn(body, 'display_order')) return null;
-    const raw = body.display_order;
+export function normalizeDisplayOrder(body: Payload, key = 'display_order'): string | null {
+    if (!Object.hasOwn(body, key)) return null;
+    const raw = body[key];
     const order = typeof raw === 'string' && /^\d+$/.test(raw.trim()) ? Number(raw) : raw;
     if (typeof order !== 'number' || !Number.isInteger(order) || order < 0 || order > 2147483647) {
         return '표시 순서는 0부터 2147483647 사이의 정수로 입력해 주세요.';
     }
-    body.display_order = order;
+    body[key] = order;
     return null;
 }
 

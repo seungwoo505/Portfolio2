@@ -95,6 +95,7 @@ const appendBlogFilterConditions = (normalizedFilters) => {
 };
 
 const buildBlogOrderClause = ({ sort, order, projection }) => {
+    if (projection === 'home') return 'ORDER BY bp.is_featured DESC, bp.home_order ASC, bp.published_at DESC, bp.id DESC';
     if (projection === 'cards' || projection === 'body') {
         const direction = order.toUpperCase();
         if (sort === 'published_at') return `ORDER BY bp.public_sort_time ${direction}, bp.is_featured DESC, bp.id DESC`;

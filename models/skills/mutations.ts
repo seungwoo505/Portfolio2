@@ -21,8 +21,8 @@ module.exports = {
             is_featured
         } = data;
         const query = `
-            INSERT INTO skills (category_id, name, proficiency_level, years_of_experience, icon, color, display_order, is_featured)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO skills (category_id, name, proficiency_level, years_of_experience, icon, color, display_order, is_featured, usage_example)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `;
         const values = [
             category_id,
@@ -32,7 +32,8 @@ module.exports = {
             icon ?? null,
             color ?? null,
             display_order ?? 0,
-            is_featured ?? false
+            is_featured ?? false,
+            data.usage_example ?? null
         ];
         return await withSkillWriteLock(async (connection) => {
             await assertSkillCategoryExists(connection, category_id);
@@ -64,7 +65,8 @@ module.exports = {
             icon: data.icon,
             color: data.color,
             display_order: data.display_order,
-            is_featured: data.is_featured
+            is_featured: data.is_featured,
+            usage_example: data.usage_example
         };
 
         for (const [field, value] of Object.entries(allowedFields)) {
