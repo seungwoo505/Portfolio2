@@ -6,6 +6,10 @@ API 설정을 바꿀 때는 Jenkins의 `Portfolio-ENV`를 실행합니다. DB �
 
 첫 배포와 NAS 빌드 API 전환 순서는 Portfolio2 작업 폴더의 `deploy/ansible/README.md`, Jenkins 등록 항목과 복구 절차는 `deploy/ansible/ENVIRONMENT.md`에 있습니다. 아래에는 API를 별도로 운영할 때 사용할 설정 예시를 정리했습니다.
 
+## 공개 범위와 사이트 콘텐츠 배포
+
+기존 016 사이트에 적용할 때는 [017 배포 준비와 복구](RELEASE-017.md)를 따릅니다. 공개 도메인과 이미지 출처는 두 저장소의 빌드 변수와 API 운영 설정을 함께 맞춥니다. 배포 수신기의 공개 주소 파일 지원과 서버 설정 검증기 갱신도 확인합니다.
+
 ## GIF 경량 영상 도입과 복구
 
 1. `media_files`, `media_usage`, `schema_migrations`와 공유 저장소의 `uploads/images/.media`를 함께 백업합니다. 별도 DB에 복원해 행과 파일의 SHA-256을 확인합니다.
