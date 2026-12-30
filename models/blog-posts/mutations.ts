@@ -1,3 +1,4 @@
+import { readReadingOptions, readingTime } from './reading-time';
 import { syncImages } from '../media';
 import { referencedFiles } from '../../utils/upload/content';
 import { currentPublicationTime } from '../../utils/content-dates';
@@ -19,11 +20,6 @@ const serializeContentJson = (value) => {
     return JSON.stringify(value);
 };
 
-const calculateReadingTime = (content) => {
-    const words = String(content || '').split(/\s+/).filter(Boolean);
-    return Math.max(1, Math.ceil(words.length / 200));
-};
-
 module.exports = {
     /**
      * @description 블로그 글을 생성하는 내부 헬퍼.
@@ -37,6 +33,7 @@ module.exports = {
 
         return await withSlugRetry('blog_posts', insert => executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
+            const options = await readReadingOptions(db);
             const finalSlug = await createUniqueSlug({
                 value: title,
                 providedSlug: slug,
@@ -48,7 +45,7 @@ module.exports = {
                 ))
             });
 
-            const reading_time = calculateReadingTime(content_text || content);
+            const reading_time = readingTime(content_text || content, options);
 
             const query = `
                 INSERT INTO blog_posts (uuid, title, slug, excerpt, content, content_json, content_html, content_text, featured_image, is_published, is_featured, reading_time, meta_title, meta_description, meta_keywords, published_at, home_order, heading_mode)
@@ -87,6 +84,7 @@ module.exports = {
 
         return await executeTransaction(async (connection) => {
             const db = createQueryContext(connection);
+            const options = content !== undefined || content_text !== undefined ? await readReadingOptions(db) : null;
             const updateImages = ['content', 'content_json', 'content_html', 'featured_image'].some(field => Object.hasOwn(data, field));
             if (updateImages) await db.querySingle('SELECT id FROM blog_posts WHERE id = ? FOR UPDATE', [id]);
             let finalSlug = null;
@@ -130,9 +128,11 @@ module.exports = {
             pushField('meta_description', meta_description);
             pushField('meta_keywords', meta_keywords);
 
-            if (content !== undefined) {
-                pushField('content', content);
-                pushField('reading_time', content ? calculateReadingTime(content_text || content) : null);
+            pushField('content', content);
+            if (options) {
+                const body = content_text || (content === undefined
+                    ? (await db.querySingle('SELECT content FROM blog_posts WHERE id = ? FOR UPDATE', [id]))?.content : content);
+                pushField('reading_time', readingTime(body, options));
             }
 
             if (is_published !== undefined) {

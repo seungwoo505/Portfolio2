@@ -18,10 +18,11 @@ const summaryColumns = `
     p.end_date, p.is_ongoing, p.status, p.is_featured, p.is_published, p.display_order,
     p.view_count, p.meta_keywords, p.created_at, p.updated_at`;
 const needsPreview = "NULLIF(TRIM(p.excerpt), '') IS NULL AND NULLIF(TRIM(p.description), '') IS NULL";
-const listColumns = `${summaryColumns},
+const previewColumns = `
     CASE WHEN ${needsPreview} THEN p.content_text END AS content_text,
     CASE WHEN ${needsPreview} AND NULLIF(TRIM(p.content_text), '') IS NULL
         THEN COALESCE(NULLIF(p.content_html, ''), NULLIF(p.content, ''), p.detailed_description) END AS content`;
+const listColumns = `${summaryColumns}, ${previewColumns}`;
 const searchColumns = `${summaryColumns}, ${searchContent} AS content, p.content_text, p.detailed_description`;
 
 module.exports = {
@@ -79,7 +80,7 @@ module.exports = {
         let columns = filters.view === 'list' ? listColumns : filters.view === 'search' ? searchColumns : 'p.*';
         if (projection === 'cards') columns = listColumns;
         if (projection === 'home') columns = `p.id, p.title, p.slug, p.description, p.excerpt, p.thumbnail_image,
-            p.featured_image, p.is_featured, p.is_published, p.view_count`;
+            p.featured_image, p.is_featured, p.is_published, p.view_count, ${previewColumns}`;
         if (projection === 'body') columns = `p.id, p.is_published, ${searchContent} AS content, p.content_text, p.detailed_description`;
         const projects = await readPage(executeQuery, columns, `FROM projects p ${whereClause}`,
             queryParams, orderClause, normalizedFilters, 'p');

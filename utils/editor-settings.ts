@@ -1,3 +1,4 @@
+import { validDisplayOption } from './display-options';
 import { validCopyField } from './page-copy';
 const { parseIntegerEnv } = require('./env-number');
 
@@ -33,7 +34,19 @@ export const mailDefaults = {
     ownerBody: '{{name}} <{{email}}>\n\n{{message}}'
 };
 
+const defaultPrompts = {
+    summaryPrompt: '핵심을 자연스럽고 간결한 한국어로 요약하세요. 정확한 기술명 표식을 유지하세요.',
+    keywordPrompt: [
+        '검색에 효과적인 키워드를 추출하세요.',
+        '- 핵심 주제와 직접 연관된 구체적인 명사와 기술명을 선택하세요.',
+        '- 기술명은 표식 또는 원래 표기를 유지하고, 한국어는 자연스러운 검색어 형태를 사용하세요.',
+        '- 구체적인 복합 키워드도 사용할 수 있습니다.',
+        '- 조사, 접속사, 부사와 일반적이거나 의미 없는 단어는 선택하지 마세요.'
+    ].join('\n')
+};
+
 export const aiDefaults = {
+    ...defaultPrompts,
     summaryLength: 160,
     keywordCount: Math.min(10, keywordCeiling),
     model: '',
@@ -95,8 +108,20 @@ export function mailSettings(value: unknown) {
     return validMail(config) && config.enabled && (config.visitorEnabled || config.ownerEnabled) ? config : null;
 }
 
-export function validAi(value: unknown): value is AiSettings {
+function validPrompt(value: unknown): value is string {
+    return typeof value === 'string' && Boolean(value.trim()) && value.length <= 2000 &&
+        !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
+}
+
+export function readAiSettings(input: unknown): AiSettings | null {
+    if (!record(input)) return null;
+    const value = { ...defaultPrompts, ...input };
+    return validAi(value) ? value : null;
+}
+
+function validAi(value: unknown): value is AiSettings {
     return record(value) && Object.keys(value).every(key => Object.hasOwn(aiDefaults, key))
+        && validPrompt(value.summaryPrompt) && validPrompt(value.keywordPrompt)
         && integer(value.summaryLength, 500, 30) && integer(value.keywordCount, keywordCeiling)
         && typeof value.model === 'string' && (value.model === '' || /^[a-zA-Z0-9][\w.:-]{0,99}$/.test(value.model))
         && list(value.techTerms, 200, 80) && list(value.priorityKeywords, 100, 40) && list(value.fallbackKeywords, 20, 20);
@@ -154,7 +179,8 @@ export function validateEditorSetting(key: string, value: unknown, isPublic?: bo
             if (!validMail(config.value)) return { error: '메일 주소, 제목, 본문과 치환 항목을 확인해 주세요.' };
             break;
         case 'ai_settings':
-            if (!validAi(value)) return { error: '요약 길이, 키워드 수, 모델명과 기술 용어 목록을 확인해 주세요.' };
+            config.value = readAiSettings(value);
+            if (!config.value) return { error: 'AI 지침, 요약 길이, 키워드 수, 모델명과 기술 용어 목록을 확인해 주세요.' };
             break;
         case 'upload_max_mib':
             if (!integer(value, editorDefaults.uploadCeiling)) return { error: '이미지 크기를 1~' + editorDefaults.uploadCeiling + 'MiB 사이의 정수로 입력해 주세요.' };
@@ -167,17 +193,12 @@ export function validateEditorSetting(key: string, value: unknown, isPublic?: bo
             }
             break;
         case 'display_options':
-            if (!record(value) || !Object.entries(value).every(([key, item]) => {
-                if (key === 'blogSort') return ['published_at', 'created_at', 'title', 'view_count'].includes(String(item)) && typeof item === 'string';
-                if (key === 'projectSort') return ['created_at', 'title', 'view_count', 'display_order'].includes(String(item)) && typeof item === 'string';
-                if (['showDate','showViews','showReadingTime'].includes(key)) return typeof item === 'boolean';
-                if (['homeLength','blogLength','projectLength','rssLength'].includes(key)) return integer(item, 500, 30);
-                return ['completedColor','ongoingColor','plannedColor','pausedColor','operatingColor'].includes(key)
-                    && typeof item === 'string' && (!item || /^#[0-9a-f]{6}$/i.test(item));
-            })) return { error: '정렬, 요약 길이, 통계 표시 및 상태 색상을 확인해 주세요.' };
+            if (!record(value) || !Object.entries(value).every(([field, item]) => validDisplayOption(field, item))) {
+                return { error: '목록과 본문 표시 기준, 읽기 속도, 댓글 개수 및 공유 이미지 설정을 확인해 주세요.' };
+            }
             return { config: { ...config, is_public: true } };
         case 'page_content':
-            if (!record(value) || Object.keys(value).length > 200 || !Object.entries(value).every(([field, entry]) =>
+            if (!record(value) || !Object.entries(value).every(([field, entry]) =>
                 typeof entry === 'string' && validCopyField(field, entry) && entry.length <= 2000 &&
                 !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(entry) && (!field.endsWith('Url') || entry === '' || link(entry)))) {
                 return { error: '페이지 문구와 연결 주소를 확인해 주세요.' };

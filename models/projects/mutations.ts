@@ -179,7 +179,7 @@ module.exports = {
                     updateValues.push(status || 'in_progress');
                 } else {
                     // 진행 여부만 저장하는 이전 편집기에서도 예정 상태를 유지한다.
-                    updateFields.push("status = CASE WHEN status = 'planned' THEN 'planned' ELSE 'completed' END");
+                    updateFields.push("status = CASE WHEN status IN ('planned', 'on_hold') THEN status ELSE 'completed' END");
                 }
             }
             if (data.is_operating !== undefined) updateFields.push('is_operating = ?'), updateValues.push(data.is_operating);

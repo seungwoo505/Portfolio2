@@ -259,7 +259,7 @@ router.put('/settings',
             const keys = Object.keys(saved);
             const revisions = Object.fromEntries((rows ?? []).map((row, index) => [keys[index], revision(row)]));
             const copy = rows?.find(row => row.setting_key === 'page_content');
-            CacheUtils.invalidateResources('settings');
+            await CacheUtils.invalidateResources('settings', ...(saved.display_options ? ['blog', 'projects'] : []));
 
             res.json({
                 success: true,

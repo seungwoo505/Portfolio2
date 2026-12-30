@@ -17,6 +17,7 @@ const createContentTagFixture = (family, { skills = new Map(), skillLinks = [] }
 
     const execute = async (query, params = []) => {
         const sql = query.replace(/\s+/g, ' ').trim().toLowerCase();
+        if (sql === "select setting_value, setting_type from site_settings where setting_key = 'display_options' lock in share mode") return [];
         if (sql.startsWith(`insert into ${table} `)) {
             const columns = sql.match(/\(([^)]+)\)/)[1].split(',').map(column => column.trim());
             const row = { id: rows.length + 1, created_at: '2026-10-15', view_count: 0 };

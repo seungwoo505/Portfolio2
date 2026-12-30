@@ -10,7 +10,7 @@ stubRootModule(['models', 'site-settings.ts'], {
     getPublicSettings: async () => flags
 });
 const { maintenance } = require('../middleware/maintenance');
-const { commentInput, allowComments } = require('../models/blog-comments');
+const { commentInput, commentSettings, cursor, page } = require('../models/blog-comments');
 
 test('점검 중에는 설정과 배포 확인 경로도 사적인 내용을 내보내지 않는다', async () => {
     const res = {
@@ -64,12 +64,12 @@ test('꺼진 섹션은 목록을 비우고 상세, 댓글과 조회수 경로를
 });
 
 test('댓글은 직접 켜고 블로그가 열려 있을 때만 공개로 받는다', async () => {
-    assert.equal(await allowComments(), false);
+    assert.equal((await commentSettings()).enabled, false);
     flags.enable_comments = true;
-    assert.equal(await allowComments(), true);
+    assert.equal((await commentSettings()).enabled, true);
     for (const value of [false, 'false', 0, '0']) {
         flags.enable_blog = value;
-        assert.equal(await allowComments(), false);
+        assert.equal((await commentSettings()).enabled, false);
     }
 });
 
@@ -78,13 +78,14 @@ test('댓글 글자 수를 제한하고 요청자가 보낸 승인 상태는 버
         { author: '이름', body: 'a'.repeat(1501) }, { author: '이름', body: {} }]) assert.equal(commentInput(data), null);
     assert.deepEqual(commentInput({ author: ' 이름 ', body: ' 내용 ', status: 'approved' }), { author: '이름', body: '내용' });
 });
-test('댓글 목록은 최신 20개까지만 반환하고 다음 페이지가 있으면 마지막 번호를 준다', () => {
-    const { cursor, page } = require('../models/blog-comments');
+test('댓글 목록은 기본 20개까지만 반환하고 다음 페이지가 있으면 마지막 번호를 준다', async () => {
+    const { limit } = await commentSettings();
+    assert.equal(limit, 20);
     const rows = Array.from({ length: 21 }, (_, i) => ({ id: 42 - i }));
     assert.equal(cursor({ before: '23' }), 23);
     assert.equal(cursor({ before: '-1' }), 2147483648);
-    assert.deepEqual(page(rows), { success: true, data: rows.slice(0, 20), next: 23 });
-    assert.equal(page(rows.slice(0, 20)).next, null);
+    assert.deepEqual(page(rows, limit), { success: true, data: rows.slice(0, 20), next: 23 });
+    assert.equal(page(rows.slice(0, 20), limit).next, null);
 });
 
 test('댓글 승인과 숨김에는 발행 권한이 필요하고 삭제에는 삭제 권한도 필요하다', async () => {
@@ -113,4 +114,18 @@ test('댓글 승인과 숨김에는 발행 권한이 필요하고 삭제에는 �
     permissions.add('blog.delete');
     assert.equal(await call('DELETE'), 200);
     assert.deepEqual(writes, [[42, 'approved'], [42, 'hidden'], [42, 'delete']]);
+});
+
+test('댓글 수 설정은 다음 페이지가 있을 때만 마지막 표시 항목을 커서로 제공한다', async () => {
+    const rows = [{ id: 9 }, { id: 7 }, { id: 2 }];
+    for (const [commentsPerPage, expected] of [[2, 2], [51, 20], [-1, 20], [1, 1]]) {
+        flags.display_options = { commentsPerPage };
+        const { limit } = await commentSettings();
+        assert.equal(limit, expected);
+        const first = page(rows, limit);
+        assert.deepEqual(first.data, rows.slice(0, expected));
+        assert.equal(first.next, expected < 3 ? rows[expected - 1].id : null);
+        assert.equal(page(first.data, limit).next, null);
+    }
+    delete flags.display_options;
 });

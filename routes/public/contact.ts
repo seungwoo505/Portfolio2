@@ -29,6 +29,17 @@ const {
 
 const router: Router = express.Router();
 
+async function contactNotice(key: 'contactDuplicate' | 'contactRateLimit') {
+    const fallback = key === 'contactDuplicate' ? '같은 문의가 이미 접수되었습니다.' : '문의 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.';
+    try {
+        const settings = await SiteSettings.getPublicSettings();
+        const notice = settings.page_content?.[key];
+        return typeof notice === 'string' && notice.trim() ? notice.trim() : fallback;
+    } catch {
+        return fallback;
+    }
+}
+
 const isContactFormEnabled = async (): Promise<boolean> => {
     const enabled = await SiteSettings.getValue('enable_contact_form')
         ?? await SiteSettings.getValue('contact_enabled');
@@ -267,7 +278,7 @@ router.post('/contact', async (req: Request, res: Response) => {
         }
         if (!token) {
             res.setHeader('Cache-Control', 'no-store');
-            return sendConflict(res, '같은 문의가 이미 접수되었습니다.');
+            return sendConflict(res, await contactNotice('contactDuplicate'), { code: 'CONTACT_DUPLICATE' });
         }
 
         let id;
@@ -291,11 +302,11 @@ router.post('/contact', async (req: Request, res: Response) => {
             if (!isRequestActive()) return;
             if (error.code === 'CONTACT_DUPLICATE') {
                 res.setHeader('Cache-Control', 'no-store');
-                return sendConflict(res, '같은 문의가 이미 접수되었습니다.');
+                return sendConflict(res, await contactNotice('contactDuplicate'), { code: 'CONTACT_DUPLICATE' });
             }
             if (error.code === 'CONTACT_RATE_LIMIT_EXCEEDED') {
                 res.setHeader('Cache-Control', 'no-store');
-                return sendTooManyRequests(res, '문의 요청이 너무 많습니다. 잠시 후 다시 시도해주세요.');
+                return sendTooManyRequests(res, await contactNotice('contactRateLimit'));
             }
             throw error;
         }

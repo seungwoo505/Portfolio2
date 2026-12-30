@@ -16,7 +16,7 @@ const router = express.Router();
  *       - { name: before, in: query, schema: { type: integer } }
  *     responses:
  *       '200':
- *         description: 최근 댓글 20개 및 다음 목록 커서
+ *         description: 설정한 개수의 최근 댓글(기본 20개) 및 다음 목록 커서
  *         content:
  *           application/json:
  *             schema:
@@ -27,7 +27,7 @@ const router = express.Router();
  *                 next: { type: integer, nullable: true }
  *                 data:
  *                   type: array
- *                   maxItems: 20
+ *                   maxItems: 50
  *                   items: { $ref: '#/components/schemas/AdminComment' }
  * /admin/comments/{id}:
  *   parameters:
@@ -69,7 +69,8 @@ router.use('/comments', authenticateToken, requirePermission('blog.publish'), (_
 router.get('/comments', async (req, res) => {
     const status = req.query.status ?? 'pending';
     if (!Comments.statuses.includes(status)) return sendBadRequest(res, '댓글 상태를 확인해 주세요.');
-    res.json(Comments.page(await Comments.adminList(status, Comments.cursor(req.query))));
+    const { limit } = await Comments.commentSettings();
+    res.json(Comments.page(await Comments.adminList(status, Comments.cursor(req.query), limit), limit));
 });
 
 router.put('/comments/:id', logActivity('moderate_comment'), async (req, res) => {

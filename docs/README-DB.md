@@ -91,6 +91,27 @@ npm run setup:db -- --only 017_public_controls.ts
 - 과거 프로필·소셜 설정의 공개를 해제합니다. 푸터용 `personal_bio`는 유지합니다. 공개 화면 스위치는 불리언으로 통일합니다.
 - `feature.controls_seed_v1`과 초기 이관은 한 트랜잭션에 들어갑니다. 이 표시는 이관 후 관리자가 지운 링크를 다시 만들지 않도록 유지합니다. 완료 이력은 `schema_migrations.name`으로 확인합니다.
 
+## 017 이후 프로젝트 보류 상태와 표시 설정
+
+018은 `projects.status`가 기존 ENUM이면 끝에 `on_hold`를 추가합니다. 다른 값의 순서와 기존 데이터, 기본값, NULL 허용 여부, 정렬 규칙, 설명은 그대로 유지합니다. 새 설치의 VARCHAR(50)은 변경하지 않습니다.
+
+기존 DB는 017 적용 이력과 현재 열 정의를 먼저 확인하고 백업의 복원 가능 여부를 검증합니다. ENUM 변경에는 ALTER 권한이 필요하며 MariaDB에서 자동 커밋됩니다. 기존 DB에 적용할 명령은 다음과 같습니다.
+
+```sh
+npm run setup:db -- --only 018_project_on_hold.ts
+```
+
+```sql
+SELECT name, applied_at FROM schema_migrations WHERE name = '018_project_on_hold.ts';
+SHOW FULL COLUMNS FROM projects WHERE Field = 'status';
+SELECT status, COUNT(*) FROM projects GROUP BY status;
+```
+
+- 018, API, 웹 순서로 반영합니다. 새 웹은 API의 요약·키워드 기본 지침과 추가 문구 목록을 사용합니다. 보류 상태는 `is_ongoing = 0`입니다. 구버전으로 되돌릴 때는 보류 상태의 프로젝트를 확인하기 전까지 ENUM 값을 제거하지 않습니다.
+- `display_options`, `page_content`, 비공개 `ai_settings`는 기존 JSON 설정을 확장합니다. 누락된 항목은 이전 동작에 맞춘 기본값으로 읽습니다. 기존 프로젝트의 요약과 소개는 덮어쓰지 않습니다.
+- 분당 단어 수 또는 최소 시간을 변경하면 같은 트랜잭션에서 기존 블로그 글의 읽는 시간을 다시 계산합니다. 수정일은 유지하며, 저장이 실패하면 설정과 읽는 시간 모두 이전 상태로 돌아갑니다.
+- 격리된 로컬 MariaDB에서 `CONTENT_TEST_PORT=포트번호 npm run test:content`로 018 재실행, 보류 상태 저장, 읽는 시간 동시 수정과 롤백, 댓글 이동, 문구 병합을 검사할 수 있습니다.
+
 ## 설치 및 설정
 
 ### 1. 의존성 설치

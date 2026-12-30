@@ -1,3 +1,4 @@
+import { refreshReadingTimes } from '../blog-posts/reading-time';
 import { conflict, mergeCopy, revision } from './concurrency';
 import { validCanonicalPair } from '../../utils/editor-settings';
 import { syncImages } from '../media';
@@ -98,6 +99,9 @@ module.exports = {
                     config.description,
                     db
                 );
+                if (key === 'display_options') {
+                    await refreshReadingTimes(db, existing && parseSettingValue(existing), normalized.value);
+                }
                 if (imageSettings.includes(key)) await syncImages(connection, 'settings', key, { [key]: { value: normalized.value } });
                 updatedSettings.push(setting);
             }

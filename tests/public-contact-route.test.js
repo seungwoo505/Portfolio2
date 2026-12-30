@@ -198,3 +198,20 @@ for (const subject of [undefined, null, '   ']) {
             ['홍길동', 'person@example.com', null, '협업 문의입니다.']);
     });
 }
+
+test('문의 중복 및 횟수 제한에는 공개한 문구만 반환한다', async () => {
+    for (const [code, status, field] of [['CONTACT_DUPLICATE', 409, 'contactDuplicate'],
+        ['CONTACT_RATE_LIMIT_EXCEEDED', 429, 'contactRateLimit']]) {
+        const router = loadPublicRoute({
+            CacheUtils: createCacheStub(),
+            SiteSettings: {
+                getValue: async key => key === 'page_content' ? { [field]: '비공개' } : true,
+                getPublicSettings: async () => ({ page_content: { [field]: '변경한 안내' } })
+            },
+            ContactMessages: { createWithRateLimit: async () => { throw Object.assign(new Error(), { code }); } }
+        });
+        const result = await requestJson(router, '/contact', { method: 'POST', body: validContact });
+        assert.equal(result.status, status);
+        assert.equal(result.body.message, '변경한 안내');
+    }
+});

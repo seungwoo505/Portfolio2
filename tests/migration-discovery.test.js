@@ -12,7 +12,7 @@ const migrationNames = [
     '004_blog_block_content.ts', '005_project_block_content.ts', '006_experience_achievements.ts',
     '007_open_source_contributions.ts', '008_seed_node_contribution.ts', '009_site_features.sql',
     '010_text_storage.ts', '011_visitor_stats.sql', '012_visitor_log_history.sql', '013_public_list_indexes.ts',
-    '014_managed_images.sql', '015_media_stream.sql', '016_managed_content.ts', '017_public_controls.ts'
+    '014_managed_images.sql', '015_media_stream.sql', '016_managed_content.ts', '017_public_controls.ts', '018_project_on_hold.ts'
 ];
 
 const createFixture = (t, { applied = [], failSql, columns = [], duplicate = false, hasHistoryTable = false } = {}) => {
@@ -32,6 +32,7 @@ const createFixture = (t, { applied = [], failSql, columns = [], duplicate = fal
                 return [params.some(name => names.has(name)) ? [{ id: 1 }] : []];
             }
             if (normalized.includes('FROM information_schema.TABLES')) return [hasHistoryTable ? [{ present: 1 }] : []];
+            if (normalized === "SHOW FULL COLUMNS FROM projects WHERE Field = 'status'") return [[{ Type: 'varchar(50)' }]];
             if (normalized.includes('FROM information_schema.COLUMNS')) return [columns];
             if (duplicate && normalized.includes('HAVING COUNT(*) > 1')) return [[{ conflict: 1 }]];
             if (failSql && normalized.includes(failSql)) throw new Error('migration failed');

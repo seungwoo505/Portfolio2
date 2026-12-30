@@ -2,6 +2,24 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadAdminRoute, requestJson } = require('./helpers/admin-route-loader');
 
+test('관리자 목록은 설정 길이까지 자동 요약하며 편집용 본문과 수동 요약을 구분한다', async () => {
+    const items = [
+        { id: 1, content_text: '가'.repeat(80), excerpt: null, description: null },
+        { id: 2, content: '<p>' + '나'.repeat(80) + '</p>', excerpt: '', description: ' ' },
+        { id: 3, content: '기존 본문', description: '한 줄 소개' },
+        { id: 4, content_text: '수동', excerpt: '다'.repeat(70) }
+    ];
+    const router = loadAdminRoute(['routes', 'admin', 'projects.ts'], [
+        { segments: ['models', 'projects.ts'], moduleExports: { getAll: async () => items, getCountWithFilters: async () => items.length } },
+        { segments: ['models', 'site-settings.ts'], moduleExports: { getValue: async () => ({ projectLength: 37 }) } }
+    ]);
+    const result = await requestJson(router, '/projects');
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.data, [
+        { ...items[0], auto_summary: '가'.repeat(37) }, { ...items[1], auto_summary: '나'.repeat(37) }, items[2], items[3]
+    ]);
+});
+
 test('진행 중인 상태와 완료 여부가 모순된 생성·수정 요청을 거절한다', async () => {
     const router = loadAdminRoute(['routes', 'admin', 'projects.ts'], [{
         segments: ['models', 'projects.ts'],
@@ -84,8 +102,31 @@ test('admin project create accepts block content text without explicit descripti
     });
 
     assert.equal(status, 201);
-    assert.equal(createdPayloads[0].description, '블록 기반 프로젝트 설명입니다.');
+    assert.equal(createdPayloads[0].description, null);
+    assert.equal(createdPayloads[0].content_text, '블록 기반 프로젝트 설명입니다.');
     assert.equal(createdPayloads[0].content_html, '<p>블록 기반 프로젝트 설명입니다.</p>');
+});
+
+test('보류 상태를 생성·수정할 수 있고 수동 요약을 비우면 본문을 잘라 저장하지 않는다', async () => {
+    const router = loadAdminRoute(['routes', 'admin', 'projects.ts'], [{
+        segments: ['models', 'projects.ts'],
+        moduleExports: {
+            create: async payload => payload,
+            getBySlug: async () => ({ id: 1, description: '기존 내용' }),
+            update: async (_id, payload) => payload
+        }
+    }]);
+    for (const [method, path, status] of [['POST', '/projects', 201], ['PUT', '/projects/slug/example', 200]]) {
+        const body = { title: '보류', status: 'on_hold', is_ongoing: false, description: '', excerpt: '',
+            meta_description: '검색용 설명', content_text: '가'.repeat(600) };
+        const result = await requestJson(router, path, { method, body });
+        assert.equal(result.status, status);
+        assert.equal(result.body.data.status, 'on_hold');
+        assert.equal(result.body.data.description, null);
+        assert.equal(result.body.data.excerpt, null);
+        const conflict = await requestJson(router, path, { method, body: { ...body, is_ongoing: true } });
+        assert.equal(conflict.status, 400);
+    }
 });
 
 test('admin project detail rejects malformed slug before model calls', async () => {

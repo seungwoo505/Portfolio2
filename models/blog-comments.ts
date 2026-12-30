@@ -1,3 +1,4 @@
+import { displayNumber } from '../utils/display-options';
 const { executeQuery, executeQuerySingle } = require('./db-utils');
 const SiteSettings = require('./site-settings');
 
@@ -12,9 +13,12 @@ function commentInput(input) {
     return { author, body };
 }
 
-async function allowComments() {
+async function commentSettings() {
     const settings = await SiteSettings.getPublicSettings();
-    return settings.enable_comments === true && ![false, 0, '0', 'false'].includes(settings.enable_blog);
+    return {
+        enabled: settings.enable_comments === true && ![false, 0, '0', 'false'].includes(settings.enable_blog),
+        limit: displayNumber(settings.display_options, 'commentsPerPage')
+    };
 }
 
 async function submit(slug: string, { author, body }) {
@@ -25,7 +29,7 @@ async function submit(slug: string, { author, body }) {
     return result.affectedRows === 1;
 }
 
-async function publicList(slug: string, before: number) {
+async function publicList(slug: string, before: number, limit: number) {
     const post = await executeQuerySingle(
         'SELECT id FROM blog_posts WHERE slug = ? AND is_published = TRUE', [slug]
     );
@@ -34,20 +38,20 @@ async function publicList(slug: string, before: number) {
         SELECT c.id, c.author, c.body, c.created_at
         FROM blog_comments c JOIN blog_posts p ON p.id = c.post_id
         WHERE p.id = ? AND p.is_published = TRUE AND c.status = 'approved' AND c.id < ?
-        ORDER BY c.id DESC LIMIT 21
-    `, [post.id, before]);
+        ORDER BY c.id DESC LIMIT ?
+    `, [post.id, before, limit + 1]);
 }
 
-async function adminList(status: string, before: number) {
+async function adminList(status: string, before: number, limit: number) {
     return executeQuery(`
         SELECT c.id, c.author, c.body, c.status, c.created_at, p.title, p.slug, p.is_published
         FROM blog_comments c JOIN blog_posts p ON p.id = c.post_id
-        WHERE c.status = ? AND c.id < ? ORDER BY c.id DESC LIMIT 21
-    `, [status, before]);
+        WHERE c.status = ? AND c.id < ? ORDER BY c.id DESC LIMIT ?
+    `, [status, before, limit + 1]);
 }
 
-function page(rows) {
-    return { success: true, data: rows.slice(0, 20), next: rows.length > 20 ? rows[19].id : null };
+function page(rows, limit: number) {
+    return { success: true, data: rows.slice(0, limit), next: rows.length > limit ? rows[limit - 1].id : null };
 }
 
 function cursor(query) {
@@ -68,5 +72,5 @@ async function remove(id: number) {
     return result.affectedRows === 1;
 }
 
-module.exports = { statuses, commentInput, allowComments, submit, publicList, adminList, page, cursor, moderate, remove };
+module.exports = { statuses, commentInput, commentSettings, submit, publicList, adminList, page, cursor, moderate, remove };
 export {};

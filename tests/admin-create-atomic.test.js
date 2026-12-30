@@ -27,6 +27,7 @@ function setupCreateRoute({ route, model, table, input, row }) {
             (pending ?? committed).push(record);
             return [{ insertId: record.id }];
         }
+        if (sql.includes("from site_settings where setting_key = 'display_options'")) return [[]];
         if (sql.includes('get_lock(')) return [[{ acquired: 1 }]];
         if (sql.includes('release_lock(')) return [[{ released: 1 }]];
         if (sql.startsWith('select id from admin_users where (username in')) return [[]];

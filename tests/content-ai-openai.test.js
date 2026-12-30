@@ -158,3 +158,38 @@ test('OpenAI 키가 없으면 네트워크 요청 없이 로컬 결과를 반환
     assert.deepEqual(await service.extractKeywords(draft), service.fallbackKeywords(draft, 10));
     assert.equal(fetchMock.mock.callCount(), 0);
 });
+
+test('관리자 지침을 요약, 키워드, 동시 요청에 나누어 적용하며 출력 제한을 유지한다', async t => {
+    loadService(t);
+    const { aiDefaults } = require('../utils/editor-settings');
+    const { summaryPrompt, keywordPrompt, ...legacy } = aiDefaults;
+    let saved = { ...legacy, summaryLength: 48, keywordCount: 3, model: 'legacy-model' };
+    stubRootModule(['models', 'site-settings.ts'], { getValue: async () => saved });
+    const { configuredService } = require('../routes/admin/ai/service');
+    const original = await configuredService();
+    assert.equal(original.settings.model, 'legacy-model');
+    assert.ok(original.settings.summaryPrompt);
+    assert.ok(original.settings.keywordPrompt);
+    saved = { ...saved, summaryPrompt: '문제와 해결을 먼저 써 주세요.\n두 문장으로 씁니다.', keywordPrompt: '개발 도구 위주로 고릅니다.' };
+    const current = await configuredService();
+    const calls = [];
+    t.mock.method(globalThis, 'fetch', async (_url, options) => {
+        const body = JSON.parse(options.body);
+        calls.push(body);
+        return response(body.text ? JSON.stringify({ summary: '문제와 해결을 기록했습니다.', keywords: ['Next.js'] })
+            : '테스트용 요약과 기술 이름입니다.');
+    });
+    await current.generateSummary(draft);
+    await current.extractKeywords(draft);
+    await current.generateSummaryAndKeywords(draft);
+    await original.generateSummary(draft);
+    assert.equal(calls.length, 4);
+    for (const [index, { instructions, input }] of calls.entries()) {
+        assert.equal(instructions.includes(saved.summaryPrompt), index === 0 || index === 2);
+        assert.equal(instructions.includes(saved.keywordPrompt), index === 1 || index === 2);
+        assert.ok(!input.includes(saved.summaryPrompt));
+        if (index !== 1) assert.match(instructions, /48자/);
+        if (index === 1 || index === 2) assert.match(instructions, /3개/);
+    }
+    assert.equal(calls[2].text.format.strict, true);
+});

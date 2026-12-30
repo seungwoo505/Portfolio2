@@ -127,3 +127,37 @@ test('공개 연락처와 소셜 링크를 한 번만 통합하고 삭제·비�
     await assert.rejects(skills.updateCategory(3, { name: 'B', display_order: 1 }), { code: 'ER_DUP_ENTRY' });
     assert.deepEqual((await skills.getCategories()).map(c => c.name), ['새 분류', 'B', 'C']);
 });
+
+test('018은 이전 enum의 값, 기본값과 입력 순서를 보존하고 신규 스키마 및 재실행을 지원한다', async t => {
+    const { up } = require('../../migrations/018_project_on_hold');
+    const port = Number(process.env.CONTENT_TEST_PORT);
+    assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
+    const db = await mysql.createConnection({ host: '127.0.0.1', port, user: 'root', password: process.env.CONTENT_TEST_PASSWORD || '' });
+    const schema = 'status_test_' + randomUUID().replaceAll('-', '');
+    t.after(async () => {
+        try { await db.query('DROP DATABASE IF EXISTS ' + schema); } finally { await db.end(); }
+    });
+    await db.query('CREATE DATABASE ' + schema + ' CHARACTER SET utf8mb4');
+    await db.query('USE ' + schema);
+    for (const field of ['other INT', 'status VARCHAR(6)']) {
+        await db.query('CREATE TEMPORARY TABLE projects (' + field + ')');
+        await assert.rejects(up(db), /projects\.status/);
+        await db.query('DROP TEMPORARY TABLE projects');
+    }
+    for (const type of ["enum('completed','in_progress','planned')", 'varchar(50)']) {
+        await db.query(`CREATE TEMPORARY TABLE projects (id INT AUTO_INCREMENT PRIMARY KEY,
+            status ${type} CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci NOT NULL DEFAULT 'completed' COMMENT '상태')`);
+        await db.query("INSERT INTO projects (status) VALUES ('planned'), ('in_progress')");
+        await up(db);
+        await up(db);
+        await db.query("INSERT INTO projects (status) VALUES (DEFAULT), ('on_hold')");
+        const [[column]] = await db.query("SHOW FULL COLUMNS FROM projects WHERE Field = 'status'");
+        assert.equal(column.Type, type.startsWith('enum') ? "enum('completed','in_progress','planned','on_hold')" : type);
+        assert.equal(column.Null, 'NO');
+        assert.equal(column.Comment, '상태');
+        assert.equal(column.Collation, 'utf8mb3_general_ci');
+        const [rows] = await db.query('SELECT status FROM projects ORDER BY id');
+        assert.deepEqual(rows.map(row => row.status), ['planned', 'in_progress', 'completed', 'on_hold']);
+        await db.query('DROP TEMPORARY TABLE projects');
+    }
+});

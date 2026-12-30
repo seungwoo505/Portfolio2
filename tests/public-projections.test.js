@@ -126,7 +126,7 @@ test('관리자가 지정한 자동 요약 길이는 홈·목록에 적용하고
     const router = loadPublicRoute({ BlogPosts: model, Projects: model, SiteSettings: {
         getValue: async key => key === 'display_options' ? { homeLength: 48, blogLength: 340, projectLength: 75 } : null
     } });
-    for (const [path, mode, size] of [['posts','home',48],['posts','cards',340],['projects','cards',75]]) {
+    for (const [path, mode, size] of [['posts','home',48],['posts','cards',340],['projects','cards',75],['projects','home',75]]) {
         const { body } = await requestJson(router, '/' + path + '?projection=' + mode);
         assert.equal((body.data[0].excerpt || body.data[0].content_text).length, size);
         assert.equal(body.data[1].excerpt.length, 400);

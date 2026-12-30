@@ -6,8 +6,8 @@ type ProjectPayload = Record<string, unknown>;
 
 const validateProjectFields = (body: ProjectPayload): string | null => {
     if (body.status === 'planning') body.status = 'planned';
-    if (Object.hasOwn(body, 'status') && !['planned', 'in_progress', 'completed'].includes(body.status as string)) {
-        return '프로젝트 상태는 예정, 진행 중, 완료 중 하나를 선택해 주세요.';
+    if (Object.hasOwn(body, 'status') && !['planned', 'in_progress', 'on_hold', 'completed'].includes(body.status as string)) {
+        return '프로젝트 상태는 예정, 진행 중, 보류, 완료 중 하나를 선택해 주세요.';
     }
     for (const field of ['start_date', 'end_date']) {
         if (body[field] === '') body[field] = null;
@@ -56,25 +56,13 @@ const normalizeUndefinedFields = (body: ProjectPayload): ProjectPayload => {
 };
 
 const normalizeProjectContentFields = (body: ProjectPayload, { partial = false } = {}): ProjectPayload => {
-    const normalizedData = normalizeUndefinedFields(body);
-    const description = typeof normalizedData.description === 'string'
-        ? normalizedData.description.trim()
-        : '';
-
-    if (!description && (!partial || Object.prototype.hasOwnProperty.call(normalizedData, 'description'))) {
-        const fallback = [
-            normalizedData.excerpt,
-            normalizedData.meta_description,
-            normalizedData.content_text,
-            normalizedData.content
-        ].find((value): value is string => typeof value === 'string' && value.trim().length > 0);
-
-        if (fallback) {
-            normalizedData.description = fallback.trim().slice(0, 500);
-        }
+    const normalized = normalizeUndefinedFields(body);
+    for (const field of ['description', 'excerpt']) {
+        if (!Object.hasOwn(body, field) && (partial || field === 'excerpt')) continue;
+        const value = normalized[field];
+        normalized[field] = typeof value === 'string' ? value.trim() || null : null;
     }
-
-    return normalizedData;
+    return normalized;
 };
 
 module.exports = {

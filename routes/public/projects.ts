@@ -1,5 +1,5 @@
 import type { Request, Response, Router } from 'express';
-import { publicPage, projectProjection, bodyText, preview, summaryLimit } from './common/projections';
+import { publicPage, projectProjection, automaticProjectSummary, summaryLimit } from './common/projections';
 import { mediaFilename } from '../../utils/upload/content';
 import { publicContentDates } from '../../utils/content-dates';
 
@@ -83,7 +83,7 @@ router.get('/projects/covers/:file', async (req: Request, res: Response) => {
  *       - in: query
  *         name: view
  *         required: false
- *         description: list는 요약과 설명이 없을 때 최대 160자의 미리보기를, search는 검색용 본문을 제공합니다. 둘 다 갤러리와 편집 JSON을 생략합니다.
+ *         description: list는 요약과 설명이 없을 때 관리자가 지정한 길이(기본 160자)의 미리보기를, search는 검색용 본문을 제공합니다. 둘 다 갤러리와 편집 JSON을 생략합니다.
  *         schema:
  *           type: string
  *           enum: [list, search]
@@ -585,12 +585,10 @@ router.get('/projects/covers/:file', async (req: Request, res: Response) => {
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  */
-function projectListItem({
-    content_json, content_html, content, content_text, images, detailed_description, long_description, ...project
-}, length = 160) {
-    if (project.excerpt?.trim() || project.description?.trim()) return project;
-    const text = bodyText({ content_text, content_html, content: content || detailed_description || long_description });
-    return { ...project, content_text: preview(text, length) };
+function projectListItem(item, length = 160) {
+    const { content_json, content_html, content, content_text, images, detailed_description, long_description, ...project } = item;
+    const summary = automaticProjectSummary(item, length);
+    return summary === undefined ? project : { ...project, content_text: summary };
 }
 
 function projectSearchItem({ content_json, content_html, images, long_description, ...project }) {
@@ -603,12 +601,12 @@ router.get('/projects', async (req: Request, res: Response) => {
         if (filters.error) {
             return badRequest(res, filters.error);
         }
-        const length = filters.projection === 'cards' || (!filters.projection && filters.view === 'list')
+        const length = filters.projection === 'home' || filters.projection === 'cards' || (!filters.projection && filters.view === 'list')
             ? await summaryLimit('projectLength') : undefined;
         const { items, meta } = await publicPage(Projects, filters);
         return sendSuccess(res, items.map(item => {
             if (filters.projection === 'body' || filters.projection === 'home') {
-                return publicContentDates(projectProjection(item, filters.projection));
+                return publicContentDates(projectProjection(item, filters.projection, length));
             }
             if (filters.projection === 'cards' || filters.view === 'list') return publicContentDates(projectListItem(item, length));
             if (filters.view === 'search') return publicContentDates(projectSearchItem(item));

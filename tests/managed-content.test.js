@@ -145,3 +145,49 @@ test('문의 알림은 기존 일괄 설정과 독립 스위치를 지원하고 
         assert.ok(normalize('mail_settings', { ...mailDefaults, ...old, [key]: 'false' }).error);
     }
 });
+
+test('목차·읽기·댓글과 공유 이미지 설정의 범위를 검증한다', () => {
+    const display = {
+        showToc: true, tocMinLength: 0, tocMinHeadings: 1, wordsPerMinute: 100, minReadingTime: 2,
+        commentsPerPage: 1, seoLength: 200, ogTitleLength: 23, ogLayout: 'right',
+        ogBackground: '#ffffff', ogForeground: '#112233', ogAccent: '#198754'
+    };
+    assert.deepEqual(normalize('display_options', display).settings?.display_options.value, display);
+    for (const [key, value] of Object.entries({
+        showToc: 0, tocMinLength: -1, tocMinHeadings: 0, wordsPerMinute: 0, minReadingTime: 31,
+        commentsPerPage: 51, seoLength: 29, ogTitleLength: 41, ogLayout: 'unknown',
+        ogBackground: '#fff', ogForeground: '', ogAccent: '" onload="alert(1)'
+    })) assert.ok(normalize('display_options', { [key]: value }).error, key);
+});
+
+test('AI 문구는 관리자에게만 노출하고 이전 저장값에 기본 지침을 채운다', () => {
+    const { summaryPrompt, keywordPrompt, ...old } = aiDefaults;
+    const next = normalize('ai_settings', { ...old, model: 'old-model' }).settings.ai_settings;
+    assert.equal(next.value.model, 'old-model');
+    assert.ok(next.value.summaryPrompt && next.value.keywordPrompt);
+    for (const key of ['summaryPrompt', 'keywordPrompt']) {
+        for (const value of [' ', '가'.repeat(2001), null, '금지\u0000문자', 2]) {
+            assert.ok(normalize('ai_settings', { ...aiDefaults, [key]: value }).error);
+        }
+        const custom = { ...old, [key]: '요청 지침\n여러 줄' };
+        assert.equal(normalize('ai_settings', custom).settings.ai_settings.is_public, false);
+        assert.ok(normalize('ai_settings', custom, { is_public: true }).error);
+    }
+});
+
+test('등록된 문구는 200개를 넘어도 저장하며 미등록 필드와 잘못된 숫자 표기는 거절한다', () => {
+    const { copyFields } = require('../utils/page-copy');
+    const content = Object.fromEntries([...copyFields].map(key => [key, key.endsWith('Url') ? '/about' : '수정']));
+    Object.assign(content, {
+        filtersSelection: '{{count}}개', filtersCount: '{{count}}개', filtersSelectedLabel: '{{count}}개',
+        blogRange: '{{count}}편 중 {{start}}부터 {{end}}', projectsRange: '{{start}}–{{end}} / {{count}}',
+        contactLength: '{{limit}}자까지', tocCount: '목차 {{count}}개'
+    });
+    assert.ok(Object.keys(content).length > 200);
+    const valid = normalizeSettingsPayload({ page_content: { value: content, base: content } });
+    assert.deepEqual(valid.settings?.page_content.value, content);
+    for (const patch of [{ fakeEntry: '가짜' }, { __invalid: '임의값' }, { tocCount: '{{limit}}' },
+        { contactLength: '너무 깁니다' }, { blogRange: '{{count}} {{start}}' }, { filtersCount: '{{count}} {{bogus}}' }]) {
+        assert.ok(normalize('page_content', { ...content, ...patch }).error);
+    }
+});

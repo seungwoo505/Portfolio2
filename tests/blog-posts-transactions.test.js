@@ -108,3 +108,20 @@ test('글 업데이트 응답용 조회 실패는 쓰기와 같은 트랜잭션�
     assert.equal(fixture.operations.some(({ sql }) => sql.startsWith('select * from blog_posts where id')), true);
     assert.equal(fixture.operations.some(({ sql }) => sql.startsWith('pool-single:select * from blog_posts')), false);
 });
+
+test('글 생성과 본문 수정에 같은 읽기 속도와 최소 시간을 적용한다', async () => {
+    const fixture = createModelFixture(['models', 'blog-posts.ts'], {
+        execute: async sql => {
+            if (sql.includes('site_settings')) return [{ setting_type: 'json', setting_value: '{"wordsPerMinute":100,"minReadingTime":2}' }];
+            if (sql.includes('INSERT INTO blog_posts')) return { insertId: 101 };
+            return [];
+        }
+    });
+    await fixture.model._create({ title: '짧은 글', content: '본문' });
+    await fixture.model._update(101, { content_text: '본문 '.repeat(201) });
+    const insert = fixture.operations.find(op => op.sql.startsWith('insert into blog_posts'));
+    assert.equal(insert.params[11], 2);
+    const update = fixture.operations.find(op => op.sql.startsWith('update blog_posts'));
+    assert.match(update.sql, /reading_time = \?/);
+    assert.ok(update.params.includes(3));
+});

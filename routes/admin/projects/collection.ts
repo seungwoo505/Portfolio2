@@ -1,3 +1,4 @@
+import { automaticProjectSummary, summaryLimit } from '../../public/common/projections';
 import { prepareContent, mediaFailure } from '../uploads/managed';
 import type { Request, Response, Router } from 'express';
 
@@ -346,7 +347,7 @@ const router: Router = express.Router();
  *                 type: string
  *                 description: planning은 planned로 저장합니다. 상태와 진행 여부 중 하나만 제공해도 함께 반영하며 두 값이 모순되면 400을 반환합니다.
  *                 default: completed
- *                 enum: [planned, planning, in_progress, completed]
+ *                 enum: [planned, planning, in_progress, on_hold, completed]
  *               is_featured:
  *                 type: boolean
  *                 description: 추천 여부
@@ -679,9 +680,15 @@ router.get('/projects', authenticateToken, requirePermission('projects.read'), a
             ]);
         }
 
+        const needsSummary = projects.some(item => !item.excerpt?.trim() && !item.description?.trim() &&
+            (item.content_text || item.content_html || item.content || item.detailed_description || item.long_description));
+        const length = needsSummary ? await summaryLimit('projectLength') : undefined;
         res.json({
             success: true,
-            data: projects,
+            data: length ? projects.map(item => {
+                const auto_summary = automaticProjectSummary(item, length);
+                return auto_summary ? { ...item, auto_summary } : item;
+            }) : projects,
             pagination: buildPaginationMeta(pagination, total)
         });
     } catch (error) {

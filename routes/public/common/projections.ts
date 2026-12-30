@@ -1,3 +1,4 @@
+import { displayNumber } from '../../../utils/display-options';
 const { buildPaginationMeta } = require('../../../utils/pagination');
 
 const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -22,9 +23,7 @@ export function preview(text: string, length: number) {
 
 export async function summaryLimit(key: 'homeLength' | 'blogLength' | 'projectLength') {
     const settings = await require('../../../models/site-settings').getValue('display_options');
-    const limit = settings?.[key];
-    return Number.isInteger(limit) && limit >= 30 && limit <= 500
-        ? limit : { homeLength: 140, blogLength: 180, projectLength: 160 }[key];
+    return displayNumber(settings, key);
 }
 
 export function postProjection(item, projection: string, length = projection === 'home' ? 140 : 180) {
@@ -44,11 +43,18 @@ export function postProjection(item, projection: string, length = projection ===
     };
 }
 
-export function projectProjection(item, projection: string) {
+export function automaticProjectSummary(item, length: number) {
+    if (item.excerpt?.trim() || item.description?.trim()) return;
+    const { content_text, content_html, content, detailed_description, long_description } = item;
+    return preview(bodyText({ content_text, content_html, content: content || detailed_description || long_description }), length);
+}
+
+export function projectProjection(item, projection: string, length = 160) {
     const { id, is_published, content, content_text, detailed_description } = item;
     if (projection === 'body') return { id, is_published, content, content_text, detailed_description };
     const { title, slug, excerpt, description, thumbnail_image, featured_image, is_featured, tags, skills, view_count } = item;
-    return { id, is_published, title, slug, excerpt, description, thumbnail_image, featured_image, is_featured, tags, skills, view_count };
+    const summary = automaticProjectSummary(item, length) ?? excerpt;
+    return { id, is_published, title, slug, excerpt: summary, description, thumbnail_image, featured_image, is_featured, tags, skills, view_count };
 }
 
 export async function publicPage(model, filters) {
