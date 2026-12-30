@@ -295,6 +295,62 @@ router.post('/skills/categories',
     }
 );
 
+/**
+ * @swagger
+ * /admin/skills/categories/{id}:
+ *   put:
+ *     summary: 기술 분류의 이름 또는 표시 순서 변경
+ *     description: skills.update 권한이 필요합니다. 순서는 1부터 시작합니다.
+ *     tags: [Admin - Skills]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer, minimum: 1 }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name: { type: string, maxLength: 100 }
+ *               display_order: { type: integer, minimum: 1 }
+ *     responses:
+ *       '200': { description: 수정 완료 }
+ *       '400': { description: 잘못된 분류 이름이나 순서 }
+ *       '401': { description: 인증 필요 }
+ *       '403': { description: 수정 권한 없음 }
+ *       '404': { description: 분류가 없음 }
+ *       '409': { description: 분류 이름 중복 }
+ *       '500': { description: 저장 실패 }
+ */
+router.put('/skills/categories/:id',
+    authenticateToken, requirePermission('skills.update'), logActivity('update_skill_category'),
+    async (req, res) => {
+        const id = parsePositiveIntegerParam(req.params.id);
+        const { name, display_order } = getPlainBody(req);
+        if (!id || (name === undefined && display_order === undefined) ||
+            (name !== undefined && (typeof name !== 'string' || !name.trim() || validateTextFields({ name: name.trim() }, { name: 100 }))) ||
+            (display_order !== undefined && (!Number.isSafeInteger(display_order) || display_order < 1))) {
+            return res.status(400).json({ success: false, message: '카테고리 이름과 순서를 확인해 주세요.' });
+        }
+        try {
+            if (!await Skills.updateCategory(id, { name: name?.trim(), display_order })) {
+                return res.status(404).json({ success: false, message: '카테고리를 찾을 수 없습니다.' });
+            }
+            await CacheUtils.invalidateResources('skills', 'projects');
+            return res.json({ success: true, message: '카테고리를 수정했습니다.' });
+        } catch (error) {
+            if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ success: false, message: '이미 사용 중인 이름입니다.' });
+            if (error.code === 'CATEGORY_ORDER') return res.status(400).json({ success: false, message: error.message });
+            logger.error('카테고리 수정 실패', buildErrorLog(error, req));
+            return res.status(500).json({ success: false, message: '카테고리 수정에 실패했습니다.' });
+        }
+    }
+);
+
 router.delete('/skills/categories/:id',
     authenticateToken,
     requirePermission('skills.delete'),

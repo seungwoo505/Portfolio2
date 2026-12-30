@@ -1,3 +1,4 @@
+import { validCopyField } from './page-copy';
 const { parseIntegerEnv } = require('./env-number');
 
 export const isContactEmail = (email: string): boolean => /^(?=.{1,64}@)[a-z0-9!#$%&'*+\/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+\/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(email);
@@ -129,7 +130,7 @@ export function validCanonicalPair(scope: unknown, url: unknown) {
 }
 
 const sections = ['hero', 'projects', 'contributions', 'skills', 'blog', 'contact'];
-const types = {
+export const editorTypes = {
     page_content: 'json', home_layout: 'json', header_links: 'json', footer_links: 'json', technology_aliases: 'json',
     home_technology_limit: 'number', blog_tag_limit: 'number',
     home_post_limit: 'number', home_project_limit: 'number', rss_item_limit: 'number', blog_featured_limit: 'number',
@@ -138,11 +139,11 @@ const types = {
 };
 
 export function validateEditorSetting(key: string, value: unknown, isPublic?: boolean) {
-    if (!Object.hasOwn(types, key.toLowerCase())) return null;
-    if (!Object.hasOwn(types, key)) return { error: '설정 키의 대소문자를 확인해 주세요.' };
+    if (!Object.hasOwn(editorTypes, key.toLowerCase())) return null;
+    if (!Object.hasOwn(editorTypes, key)) return { error: '설정 키의 대소문자를 확인해 주세요.' };
     const hidden = privateEditorKeys.has(key);
     if (hidden && isPublic) return { error: '운영 설정은 공개할 수 없습니다.' };
-    const config = { value, type: types[key], is_public: hidden ? false : isPublic ?? true };
+    const config = { value, type: editorTypes[key], is_public: hidden ? false : isPublic ?? true };
     switch (key) {
         case 'mail_settings':
             if (!validMail(value)) return { error: '메일 주소, 제목, 본문과 치환 항목을 확인해 주세요.' };
@@ -162,7 +163,7 @@ export function validateEditorSetting(key: string, value: unknown, isPublic?: bo
             break;
         case 'page_content':
             if (!record(value) || Object.keys(value).length > 200 || !Object.entries(value).every(([field, entry]) =>
-                /^[a-z][a-zA-Z0-9]{1,63}$/.test(field) && typeof entry === 'string' && entry.length <= 2000 &&
+                typeof entry === 'string' && validCopyField(field, entry) && entry.length <= 2000 &&
                 !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(entry) && (!field.endsWith('Url') || entry === '' || link(entry)))) {
                 return { error: '페이지 문구와 연결 주소를 확인해 주세요.' };
             }

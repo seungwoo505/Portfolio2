@@ -66,6 +66,15 @@ const router: Router = express.Router();
  *                         resume_url:
  *                           type: string
  *                           nullable: true
+ *                         social_links:
+ *                           type: array
+ *                           description: 관리자가 공개한 소셜 링크를 표시 순으로 반환합니다.
+ *                           items:
+ *                             type: object
+ *                             properties:
+ *                               id: { type: integer }
+ *                               platform: { type: string }
+ *                               url: { type: string }
  *                         github_url:
  *                           type: string
  *                           nullable: true
@@ -214,7 +223,7 @@ const router: Router = express.Router();
  */
 router.get('/profile', preventContentCaching, async (req: Request, res: Response) => {
     try {
-        const data = await PersonalInfo.get();
+        const data = await PersonalInfo.get({ publicOnly: true });
         if (req.aborted || res.headersSent || res.writableEnded || res.destroyed) return;
         return sendSuccess(res, data);
     } catch (error) {

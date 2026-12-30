@@ -1,4 +1,4 @@
-import { privateEditorKeys, validateEditorSetting, imageFormats } from './editor-settings';
+import { editorTypes, privateEditorKeys, validateEditorSetting, imageFormats } from './editor-settings';
 
 const features = {
     enable_comments: 'boolean', enable_rss: 'boolean', maintenance_mode: 'boolean',
@@ -10,6 +10,23 @@ const features = {
 const privateFeatures = new Set(['max_login_attempts', 'session_timeout', 'allowed_file_types', 'maintenance_mode']);
 const imageTypes = imageFormats;
 const prefix = 'feature.';
+const alwaysPublic = new Set([
+    'enable_blog', 'enable_projects', 'enable_search', 'show_animations', 'robots_index', 'robots_follow', 'enable_contact_form'
+]);
+const publicKeys = new Set([
+    ...alwaysPublic, ...Object.keys(editorTypes),
+    'site_title', 'site_description', 'site_logo', 'favicon', 'personal_bio', 'meta_keywords', 'meta_author',
+    'seo_title', 'seo_description', 'og_title', 'og_description', 'og_image', 'og_alt', 'twitter_title',
+    'twitter_description', 'twitter_username', 'google_verification', 'contact_description', 'contact_email',
+    'business_hours', 'contact_form_name_placeholder', 'contact_form_email_placeholder', 'contact_form_subject_placeholder',
+    'contact_form_message_placeholder', 'contact_form_submit_text', 'contact_form_success_message', 'contact_form_error_message',
+    'posts_per_page', 'projects_per_page', 'search_enabled', 'contact_enabled'
+]);
+
+function retiredProfileKey(key: string) {
+    return key !== 'personal_bio' && (/^(personal_|intro_|social_)/.test(key) ||
+        ['github_url', 'linkedin_url', 'twitter_url', 'instagram_url'].includes(key));
+}
 
 // 기존 미지원 값은 보존하고, 새 화면에서 명시적으로 저장한 설정만 사용한다.
 function storageKey(key: string) {
@@ -32,7 +49,8 @@ function activeSettings(rows, publicOnly: boolean) {
             if (key === 'enable_2fa' && row.setting_type !== 'boolean') return [];
             return [{ ...row, inactive: true }];
         }
-        if (!lower.startsWith(prefix)) return [row];
+        if (retiredProfileKey(lower)) return [];
+        if (!lower.startsWith(prefix)) return publicOnly && !publicKeys.has(key) ? [] : [row];
         if (lower !== key) return [];
         const name = key.slice(prefix.length);
         if (!Object.hasOwn(features, name) || (publicOnly && privateFeatures.has(name))) return [];
@@ -42,6 +60,13 @@ function activeSettings(rows, publicOnly: boolean) {
 
 function validateFeature(key: string, raw: unknown, isPublic?: boolean) {
     const lower = key.toLowerCase();
+    if (retiredProfileKey(lower)) return { error: '연락처·소셜 링크 전용 관리 화면을 이용해 주세요.' };
+    if (alwaysPublic.has(lower)) {
+        if (key !== lower || ![true, false, 1, 0, '1', '0', 'true', 'false'].includes(raw as string)) {
+            return { error: '기능 사용 여부를 확인해 주세요.' };
+        }
+        return { config: { type: 'boolean', value: [true, 1, '1', 'true'].includes(raw as string), is_public: true } };
+    }
     if (lower === 'enable_2fa' || lower.startsWith(prefix) || (Object.hasOwn(features, lower) && lower !== key)) {
         return { error: '전용 관리 화면에서 설정해 주세요.' };
     }

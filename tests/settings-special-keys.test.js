@@ -84,7 +84,7 @@ test('기존 특수 이름 설정도 관리자 JSON 응답에서 누락하지 �
     assert.deepEqual(result.body.data.__proto__.value, { marker: '원래 값' });
 });
 
-test('공개 설정은 특수 이름 값을 보존하면서 비공개 설정은 제외한다', async () => {
+test('공개 설정은 등록되지 않은 특수 이름과 비공개 값을 제외한다', async () => {
     const SiteSettings = loadSettings([
         storedSpecialSetting,
         { ...storedSpecialSetting, setting_key: 'private_setting', is_public: 0 }
@@ -92,6 +92,50 @@ test('공개 설정은 특수 이름 값을 보존하면서 비공개 설정은 
     const router = loadPublicRoute({ SiteSettings });
     const result = await publicRequest(router, '/settings');
     assert.equal(result.status, 200);
-    assert.deepEqual(Object.keys(result.body.data), ['__proto__']);
-    assert.deepEqual(result.body.data.__proto__, { marker: '원래 값' });
+    assert.deepEqual(result.body.data, {});
+});
+
+test('공개 설정은 이전 프로필, 소셜 주소와 등록되지 않은 설정을 제외한다', async () => {
+    const keys = ['personal_email', 'intro_email', 'personal_github_url', 'github_url', 'social_github',
+        'example_key', 'personal_bio', 'site_title', 'contact_email', 'feature.contact_phone'];
+    const site = loadSettings(keys.map(setting_key => ({ setting_key, setting_value: '값', setting_type: 'string', is_public: 1 })));
+    assert.deepEqual(await site.getPublicSettings(), { personal_bio: '값', site_title: '값', contact_email: '값', contact_phone: '값' });
+});
+
+test('다른 탭이 고친 문구는 유지하고 같은 문구 충돌은 거절하며 기본값 복귀는 반영한다', async () => {
+    const site = loadSettings();
+    const router = loadAdminRoute(['routes', 'admin', 'settings.ts'], [{
+        segments: ['models', 'site-settings.ts'], moduleExports: site
+    }]);
+    const save = (base, value) => requestJson(router, '/settings', {
+        method: 'PUT', body: { settings: { page_content: { base, value } } }
+    });
+    const first = { homeProjectsTitle: '작업' };
+    const second = { blogTitle: '새 글' };
+    assert.equal((await save({}, first)).status, 200);
+    assert.equal((await save({}, second)).status, 200);
+    assert.deepEqual((await site.getPublicSettings()).page_content, { ...first, ...second });
+    assert.equal((await save({}, { blogTitle: '덮기' })).status, 409);
+    assert.equal((await save(first, {})).status, 200);
+    assert.deepEqual((await site.getPublicSettings()).page_content, second);
+    assert.equal((await save(null, second)).status, 400);
+});
+
+test('일반 설정의 같은 항목을 이전 버전으로 재저장할 때 충돌을 반환한다', async () => {
+    const site = loadSettings();
+    const router = loadAdminRoute(['routes', 'admin', 'settings.ts'], [{
+        segments: ['models', 'site-settings.ts'], moduleExports: site
+    }]);
+    const save = (revision, value) => requestJson(router, '/settings', {
+        method: 'PUT', body: { settings: { site_title: { revision, value, is_public: true } } }
+    });
+    const created = await save(null, '새 사이트');
+    assert.equal(created.status, 200);
+    assert.equal((await save(null, '이전 사이트')).status, 409);
+    const fresh = (await requestJson(router, '/settings')).body.data.site_title.revision;
+    assert.ok(fresh);
+    assert.equal(created.body.data.revisions.site_title, fresh);
+    assert.equal((await save(fresh, '수정한 사이트')).status, 200);
+    assert.equal((await save(fresh, '두 번째 탭')).status, 409);
+    assert.equal((await site.getPublicSettings()).site_title, '수정한 사이트');
 });

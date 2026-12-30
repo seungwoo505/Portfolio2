@@ -1,3 +1,4 @@
+import { revision } from '../../models/site-settings/concurrency';
 import { editorDefaults } from '../../utils/editor-settings';
 import { imageSettings } from '../../utils/upload/content';
 import { prepareContent, mediaFailure } from './uploads/managed';
@@ -105,6 +106,13 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *                 additionalProperties:
  *                   type: object
  *                   properties:
+ *                     revision:
+ *                       type: string
+ *                       nullable: true
+ *                       description: 읽었을 때의 설정 버전. 새 설정이면 null이고 충돌 시 409를 반환합니다.
+ *                     base:
+ *                       type: object
+ *                       description: page_content의 변경 전 문구. 같은 항목의 동시 변경은 409로 거절합니다.
  *                     value:
  *                       description: 저장할 JSON 값. null도 허용합니다.
  *                     type:
@@ -165,6 +173,8 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *                   example: true
  *                 message:
  *                   type: string
+ *       '409':
+ *         description: 다른 사용자가 동일한 항목을 먼저 변경함
  *       '400':
  *         description: 필수 값 누락 또는 유효하지 않은 입력
  *         content:
@@ -225,16 +235,26 @@ router.put('/settings',
 
             const saved = await prepareContent(req, res, 'settings', normalized.settings);
             if (!saved) return;
-            await SiteSettings.setMany(saved);
+            const rows = await SiteSettings.setMany(saved);
+            const keys = Object.keys(saved);
+            const revisions = Object.fromEntries((rows ?? []).map((row, index) => [keys[index], revision(row)]));
+            const copy = rows?.find(row => row.setting_key === 'page_content');
             CacheUtils.invalidateResources('settings');
 
             res.json({
                 success: true,
                 message: '설정이 업데이트되었습니다.',
-                data: { images: Object.fromEntries(imageSettings.filter(key => saved[key]).map(key => [key, saved[key].value])) }
+                data: {
+                    revisions,
+                    ...(copy && { page_content: JSON.parse(copy.setting_value) }),
+                    images: Object.fromEntries(imageSettings.filter(key => saved[key]).map(key => [key, saved[key].value]))
+                }
             });
         } catch (error) {
             if (mediaFailure(res, error)) return;
+            if (error.code === 'SETTING_CONFLICT') {
+                return res.status(409).json({ success: false, message: error.message });
+            }
             if (error.code === 'INVALID_SETTING_VALUE') {
                 return res.status(400).json({ success: false, message: error.message });
             }

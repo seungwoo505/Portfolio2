@@ -1,5 +1,6 @@
+import { webAddress } from '../utils/social-link';
 import { syncImages } from './media';
-const { executeQuerySingle, executeConnectionQuery, executeConnectionQuerySingle } = require('./db-utils');
+const { executeQuery, executeQuerySingle, executeConnectionQuery, executeConnectionQuerySingle } = require('./db-utils');
 const { withPersonalInfoWriteLock } = require('./personal-info-lock');
 
 const profileFields = [
@@ -40,11 +41,13 @@ const formatProfile = (profile: Record<string, any> | null) => {
         return null;
     }
 
+    const fields = { ...profile };
+    for (const key of ['email', 'phone', 'github_url', 'linkedin_url', 'twitter_url', 'instagram_url']) delete fields[key];
     const fullName = profile.full_name || profile.name || null;
     const avatarUrl = profile.avatar_url || null;
 
     return {
-        ...profile,
+        ...fields,
         name: profile.name || fullName,
         full_name: fullName,
         avatar_url: avatarUrl,
@@ -57,9 +60,20 @@ const PersonalInfo = {
      * @description 개인 정보 모델에서 데이터를 조회한다.
      * @returns {Promise<any>} 처리 결과
      */
-    async get() {
-        const result = await executeQuerySingle('SELECT * FROM personal_info ORDER BY id DESC LIMIT 1');
-        return formatProfile(result);
+    async get({ publicOnly = false } = {}) {
+        if (!publicOnly) return formatProfile(await executeQuerySingle('SELECT * FROM personal_info ORDER BY id DESC LIMIT 1'));
+        const [row, links] = await Promise.all([
+            executeQuerySingle(`SELECT id, name, full_name, bio, title, about, location, avatar_url, resume_url,
+                (SELECT setting_value FROM site_settings WHERE setting_key='contact_email' AND is_public=TRUE) AS email,
+                (SELECT setting_value FROM site_settings WHERE setting_key='feature.contact_phone' AND is_public=TRUE) AS phone
+                FROM personal_info ORDER BY id DESC LIMIT 1`),
+            executeQuery('SELECT id, platform, url FROM social_links WHERE is_active = TRUE ORDER BY display_order, id')
+        ]);
+        const visible = links.filter(link => webAddress(link.url));
+        if (!row && !visible.length) return null;
+        const social = Object.fromEntries(['github', 'twitter', 'linkedin', 'instagram'].map(key =>
+            [key + '_url', visible.find(link => link.platform.toLowerCase() === key)?.url ?? null]));
+        return { ...formatProfile(row), email: row?.email, phone: row?.phone, ...social, social_links: visible };
     },
 
     /**

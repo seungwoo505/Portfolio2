@@ -103,3 +103,21 @@ test('개발 상태와 운영 여부를 분리하고 기간·GIF 파일·기술 
     assert.equal(normalizeSkillPayload({ usage_example: '' }, {}).data.usage_example, null);
     assert.ok(normalizeSkillPayload({ usage_example: 'a'.repeat(1001) }, {}).error);
 });
+
+test('프로필 별칭 및 임의 문구 등록과 필수 문구 지우기를 서버에서 차단한다', () => {
+    for (const name of ['personal_email', 'intro_name', 'social_github', 'github_url']) assert.ok(normalize(name, '값').error);
+    for (const value of [{ homeProjectsTitle: ' ' }, { blogTitle: '' }, { unregistered: 'test' }]) {
+        assert.ok(normalize('page_content', value).error);
+    }
+    assert.ok(normalize('page_content', { heroName: '' }).settings);
+});
+
+test('공개 화면 동작 스위치는 사용 안 함과 비공개를 함께 보내도 비활성화한다', () => {
+    for (const key of ['enable_blog','enable_projects','enable_search','show_animations','robots_index','robots_follow','enable_contact_form']) {
+        const result = normalize(key, 'false', { type: 'string', is_public: false }).settings[key];
+        assert.equal(result.is_public, true);
+        assert.equal(result.type, 'boolean');
+        assert.equal(result.value, false);
+        assert.ok(normalize(key, 'invalid').error);
+    }
+});

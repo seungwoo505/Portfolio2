@@ -12,7 +12,7 @@ module.exports = {
             FROM skill_categories sc
             LEFT JOIN skills s ON sc.id = s.category_id
             GROUP BY sc.id
-            ORDER BY sc.display_order ASC
+            ORDER BY sc.display_order ASC, sc.id ASC
         `);
     },
 
@@ -33,6 +33,23 @@ module.exports = {
         `;
         const result = await executeQuery(query, [name, description, finalDisplayOrder]);
         return result.insertId;
+    },
+
+    async updateCategory(id: number, { name, display_order }: { name?: string; display_order?: number }) {
+        return withSkillWriteLock(async connection => {
+            const [rows] = await connection.execute('SELECT id FROM skill_categories ORDER BY display_order, id FOR UPDATE');
+            const index = rows.findIndex(row => row.id === id);
+            if (index < 0) return false;
+            if (display_order !== undefined) {
+                if (display_order > rows.length) throw Object.assign(new Error('분류 수가 변경됐습니다.'), { code: 'CATEGORY_ORDER' });
+                rows.splice(display_order - 1, 0, ...rows.splice(index, 1));
+                for (const [i, row] of rows.entries()) {
+                    await connection.execute('UPDATE skill_categories SET display_order = ? WHERE id = ?', [i + 1, row.id]);
+                }
+            }
+            if (name !== undefined) await connection.execute('UPDATE skill_categories SET name = ? WHERE id = ?', [name, id]);
+            return true;
+        }, { transactional: true });
     },
 
     async getCategoryByName(name) {

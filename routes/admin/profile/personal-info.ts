@@ -296,11 +296,14 @@ router.put('/personal-info',
                 });
             }
 
+            if (['email', 'phone', 'github_url', 'linkedin_url', 'twitter_url', 'instagram_url'].some(key => Object.hasOwn(body, key))) {
+                return res.status(400).json({ success: false, message: '연락처와 소셜 링크는 사이트 설정에서 수정해 주세요.' });
+            }
             const error = validateTextFields(body, {
                 name: 150, full_name: 150, title: 200, bio: 'text', about: 'longtext',
-                email: 255, phone: 50, location: 255, profile_image: imageInputLimit(body.profile_image, 500),
+                location: 255, profile_image: imageInputLimit(body.profile_image, 500),
                 avatar_url: imageInputLimit(body.avatar_url, 500),
-                resume_url: 500, github_url: 500, linkedin_url: 500, twitter_url: 500, instagram_url: 500
+                resume_url: 500
             });
             if (error) return res.status(400).json({ success: false, message: error });
 

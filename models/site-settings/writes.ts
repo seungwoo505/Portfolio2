@@ -1,3 +1,4 @@
+import { conflict, mergeCopy, revision } from './concurrency';
 import { validCanonicalPair } from '../../utils/editor-settings';
 import { syncImages } from '../media';
 import { imageSettings } from '../../utils/upload/content';
@@ -9,7 +10,7 @@ const {
     hasOwn
 } = require('./common');
 const { storageKey, defaultVisibility } = require('../../utils/site-features');
-const { serializeSettingValue } = require('./values');
+const { parseSettingValue, serializeSettingValue } = require('./values');
 const { normalizeSettingValue } = require('../../utils/setting-values');
 
 module.exports = {
@@ -63,6 +64,10 @@ module.exports = {
                 const existing = await db.querySingle(
                     'SELECT * FROM site_settings WHERE setting_key = ? FOR UPDATE', [storageKey(key)]
                 );
+                if (Object.hasOwn(config, 'revision') && config.revision !== revision(existing)) conflict();
+                const value = key === 'page_content' && config.base
+                    ? mergeCopy(existing ? parseSettingValue(existing) ?? {} : {}, config.base, config.value)
+                    : config.value;
                 const type = config.type ?? existing?.setting_type ?? 'string';
                 let isPublic = config.is_public ?? (existing ? existing.is_public ?? false : defaultVisibility(key));
                 if (!existing && config.is_public === undefined && defaultVisibility(key)) {
@@ -71,7 +76,7 @@ module.exports = {
                     );
                     if (previous) isPublic = previous.is_public ?? false;
                 }
-                const normalized = normalizeSettingValue(key, config.value, type);
+                const normalized = normalizeSettingValue(key, value, type);
                 if (normalized.error) {
                     throw Object.assign(new Error(normalized.error), { code: 'INVALID_SETTING_VALUE' });
                 }

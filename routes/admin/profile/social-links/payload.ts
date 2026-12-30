@@ -1,3 +1,4 @@
+import { webAddress } from '../../../../utils/social-link';
 import { normalizeDisplayOrder, normalizeFlags, validateTextFields } from '../../../../utils/write-validation';
 
 const {
@@ -10,7 +11,8 @@ const {
 const socialLinkStringFields = ['platform', 'url'];
 
 const validateSocialFields = (body) => (
-    validateTextFields(body, { platform: 50, url: 255, icon: 100 })
+    (Object.hasOwn(body, 'url') && !webAddress(body.url) ? '올바른 웹 주소를 입력해 주세요.' : null)
+    || validateTextFields(body, { platform: 50, url: 255, icon: 100 })
     || normalizeDisplayOrder(body)
     || normalizeFlags(body, ['is_active'])
 );

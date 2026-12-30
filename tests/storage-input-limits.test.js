@@ -21,8 +21,9 @@ for (const [label, validate, base, fields] of [
     test(label + ' 저장 한도까지 허용하고 한 글자 초과하면 거절한다', () => {
         for (const check of validate) {
             for (const [key, max] of Object.entries(fields)) {
-                assert.equal(check({ ...base, [key]: 'a'.repeat(max) }), null, key);
-                assert.ok(check({ ...base, [key]: 'a'.repeat(max + 1) }), key);
+                const value = key === 'url' ? 'https://example.org/'.padEnd(max, 'a') : 'a'.repeat(max);
+                assert.equal(check({ ...base, [key]: value }), null, key);
+                assert.ok(check({ ...base, [key]: value + 'a' }), key);
             }
         }
     });

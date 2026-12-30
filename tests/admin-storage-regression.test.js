@@ -52,7 +52,7 @@ test('프로필은 이름과 이미지의 이전 필드 이름에도 같은 저�
         { segments: ['models', 'personal-info.ts'], moduleExports: { update: async payload => payload } },
         { segments: ['models', 'social-links.ts'], moduleExports: {} }
     ]);
-    for (const [field, size] of [['name', 150], ['full_name', 150], ['avatar_url', 500], ['profile_image', 500], ['phone', 50], ['github_url', 500]]) {
+    for (const [field, size] of [['name', 150], ['full_name', 150], ['avatar_url', 500], ['profile_image', 500]]) {
         for (const [extra, status] of [[0, 200], [1, 400]]) {
             const r = await requestJson(router, '/personal-info', { method: 'PUT', body: { [field]: '가'.repeat(size + extra) } });
             assert.equal(r.status, status, field);

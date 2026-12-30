@@ -58,6 +58,15 @@ const normalizeSettingConfig = (key, config) => {
     const feature = validateFeature(settingKey, config.value, isPublic);
     if (feature?.error) return feature;
 
+    if (hasOwn(config, 'base') && (settingKey !== 'page_content' ||
+        validateFeature('page_content', config.base, true)?.error)) {
+        return { error: '변경 전 페이지 문구를 확인해 주세요.' };
+    }
+    if (hasOwn(config, 'revision') && config.revision !== null &&
+        (typeof config.revision !== 'string' || !/^[a-f0-9]{64}$/.test(config.revision))) {
+        return { error: '설정 버전이 올바르지 않습니다.' };
+    }
+
     let description;
     if (hasOwn(config, 'description')) {
         if (config.description !== null && config.description !== undefined && typeof config.description !== 'string') {
@@ -77,6 +86,8 @@ const normalizeSettingConfig = (key, config) => {
             type,
             is_public: isPublic,
             ...feature?.config,
+            ...(hasOwn(config, 'base') && { base: config.base }),
+            ...(hasOwn(config, 'revision') && { revision: config.revision }),
             description
         }
     };

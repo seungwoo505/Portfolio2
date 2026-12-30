@@ -72,3 +72,54 @@ test('기존 문구와 예외를 한 번만 옮기고 관리자의 수정·삭�
     assert.ok((await rows('SELECT * FROM blog_posts')).every(item => item.heading_mode === 'auto' && item.home_order === 12));
     assert.equal((await rows("SELECT * FROM site_settings WHERE setting_key = 'mail_settings'"))[0].setting_value, '{}');
 });
+
+test('공개 연락처와 소셜 링크를 한 번만 통합하고 삭제·비공개 변경을 보존한다', async t => {
+    const port = Number(process.env.CONTENT_TEST_PORT);
+    assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
+    const options = { host: '127.0.0.1', port, user: 'root', password: process.env.CONTENT_TEST_PASSWORD || '' };
+    const db = await mysql.createConnection(options);
+    const schema = 'controls_test_' + randomUUID().replaceAll('-', '');
+    await db.query('CREATE DATABASE ' + schema + ' CHARACTER SET utf8mb4');
+    const pool = mysql.createPool({ ...options, database: schema });
+    t.after(async () => {
+        await pool.end();
+        try { await db.query('DROP DATABASE IF EXISTS ' + schema); } finally { await db.end(); }
+    });
+    await db.query('USE ' + schema);
+    const ddl = await readFile(require.resolve('../../migrations/001_schema.sql'), 'utf8');
+    for (const sql of ddl.split(';').filter(statement => statement.trim())) await db.execute(sql);
+    await db.query(`INSERT INTO personal_info (name, email, phone, github_url)
+        VALUES ('테스트', 'old@example.org', '1234', 'https://github.com/current')`);
+    await db.query(`INSERT INTO site_settings (setting_key, setting_value, is_public) VALUES
+        ('personal_email', 'old@example.org', 1), ('contact_email', 'new@example.org', 1),
+        ('personal_bio','푸터',1),('social_github','https://github.com/ignored',1),
+        ('feature.contact_phone','1234',0),('robots_index','false',0)`);
+    const migrate = require('../../migrations/017_public_controls').up;
+    await migrate(db);
+    const { stubRootModule } = require('../helpers/module-loader');
+    stubRootModule('db.ts', pool);
+    const profile = require('../../models/personal-info');
+    const settings = require('../../models/site-settings');
+    const current = await profile.get({ publicOnly: true });
+    assert.equal(current.email, 'new@example.org');
+    assert.ok(!current.phone);
+    assert.equal(current.social_links.length, 1);
+    assert.equal(current.github_url, 'https://github.com/current');
+    const publicSettings = await settings.getPublicSettings();
+    assert.equal(publicSettings.personal_bio, '푸터');
+    assert.equal(publicSettings.robots_index, false);
+    assert.equal(JSON.stringify(publicSettings).includes('old@example.org'), false);
+    await db.query('DELETE FROM social_links');
+    await db.query("UPDATE site_settings SET is_public = 0 WHERE setting_key='contact_email'");
+    await migrate(db);
+    const cleared = await profile.get({ publicOnly: true });
+    assert.ok(!cleared.email && !cleared.github_url);
+    assert.deepEqual(cleared.social_links, []);
+    await db.query("INSERT INTO skill_categories (name, display_order) VALUES ('B', 1), ('A', 2), ('C', 3)");
+    const skills = require('../../models/skills/categories');
+    await skills.updateCategory(2, { name: '새 분류', display_order: 1 });
+    const categories = await skills.getCategories();
+    assert.deepEqual(categories.map(c => c.name), ['새 분류', 'B', 'C']);
+    await assert.rejects(skills.updateCategory(3, { name: 'B', display_order: 1 }), { code: 'ER_DUP_ENTRY' });
+    assert.deepEqual((await skills.getCategories()).map(c => c.name), ['새 분류', 'B', 'C']);
+});

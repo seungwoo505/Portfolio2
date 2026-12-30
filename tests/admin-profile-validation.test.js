@@ -65,3 +65,21 @@ test('admin social link update maps missing links to 404 before update', async (
     assert.equal(body.message, '소셜 링크를 찾을 수 없습니다.');
     assert.equal(updateCalled, false);
 });
+
+test('설정에서 관리하는 전화·이메일과 소셜 링크를 프로필에서 중복 저장하지 않는다', async () => {
+    const router = loadAdminRoute(['routes', 'admin', 'profile.ts'], [{
+        segments: ['models', 'personal-info.ts'], moduleExports: { update: async values => values }
+    }]);
+    for (const field of ['email', 'phone', 'github_url', 'instagram_url', 'linkedin_url', 'twitter_url']) {
+        const result = await requestJson(router, '/personal-info', { method: 'PUT', body: { [field]: '이전 필드' } });
+        assert.equal(result.status, 400, field);
+    }
+});
+
+test('소셜 링크는 계정 정보가 없는 웹 주소만 등록한다', () => {
+    const { validateCreateSocialLinkPayload, validateUpdateSocialLinkPayload } = require('../routes/admin/profile/social-links/payload');
+    for (const url of ['javascript:alert(1)', 'https://user:pass@example.org', 'bad', '/about', 'http://host name']) {
+        assert.ok(validateCreateSocialLinkPayload({ platform: '사이트', url }), url);
+        assert.ok(validateUpdateSocialLinkPayload({ url }), url);
+    }
+});

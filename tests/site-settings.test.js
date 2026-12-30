@@ -218,7 +218,7 @@ test('SiteSettings getters preserve null setting values', async () => {
     ]);
 
     const nullableSetting = {
-        setting_key: 'optional_banner',
+        setting_key: 'site_title',
         setting_value: null,
         setting_type: 'boolean',
         is_public: true,
@@ -238,12 +238,15 @@ test('SiteSettings getters preserve null setting values', async () => {
 
     const SiteSettings = require(resolveFromRoot(['models', 'site-settings.ts']));
 
-    assert.equal(await SiteSettings.getValue('optional_banner'), null);
+    assert.equal(await SiteSettings.getValue('site_title'), null);
     assert.deepEqual(await SiteSettings.getPublicSettings(), {
-        optional_banner: null
+        site_title: null
     });
-    assert.deepEqual(await SiteSettings.getAllSettings(), {
-        optional_banner: {
+    const admin = await SiteSettings.getAllSettings();
+    assert.match(admin.site_title.revision, /^[a-f0-9]{64}$/);
+    assert.deepEqual(admin, {
+        site_title: {
+            revision: admin.site_title.revision,
             value: null,
             type: 'boolean',
             is_public: true,

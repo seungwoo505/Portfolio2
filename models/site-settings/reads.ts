@@ -1,3 +1,4 @@
+import { revision } from './concurrency';
 const {
     executeQuery,
     executeQuerySingle
@@ -52,6 +53,7 @@ module.exports = {
         return Object.fromEntries(settings.map(setting => [
             setting.setting_key, {
                 value: parseSettingValue(setting),
+                revision: setting.inactive ? null : revision(setting),
                 ...(setting.inactive ? { inactive: true } : {}),
                 type: setting.setting_type,
                 is_public: setting.is_public,
