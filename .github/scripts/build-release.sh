@@ -15,7 +15,7 @@ for (const app of ['backend', 'frontend']) {
 const origin = process.env.BUILD_API_URL;
 for (const address of [origin, process.env.NEXT_PUBLIC_API_URL, process.env.NEXT_PUBLIC_SITE_URL]) {
   const url = URL.parse(address);
-  if (!url || address !== url.origin || url.protocol !== 'https:') throw new Error('공개 HTTPS 원본 주소를 지정하세요.');
+  if (!url || address !== url.origin || url.port === '0' || url.protocol !== 'https:') throw new Error('공개 HTTPS 원본 주소를 지정하세요.');
 }
 const response = await fetch(`${origin}/public/projects?limit=1`, {
   signal: AbortSignal.timeout(15000),

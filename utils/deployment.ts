@@ -14,7 +14,7 @@ function hostname(input: unknown, field: string) {
 
 function origin(input: unknown, field: string) {
     const url = typeof input === 'string' ? URL.parse(input) : null;
-    if (!url || url.protocol !== 'https:' || url.origin !== input) throw new Error(field);
+    if (!url || url.protocol !== 'https:' || url.port === '0' || url.origin !== input) throw new Error(field);
     hostname(url.hostname, field);
     return url.origin;
 }

@@ -83,6 +83,7 @@ test('공개 사이트와 API, 과거 미디어 원본, 메일 도메인을 검�
         ['PUBLIC_SITE_URL', 'https://wrong.example.org'], ['PUBLIC_API_URL', 'https://u:p@api.example.org'],
         ['LEGACY_MEDIA_ORIGINS', 'https://*.example.org'], ['PUBLIC_SITE_URL', 'http://site.example.org'],
         ['LEGACY_MEDIA_ORIGINS', 'https://127.0.0.1'], ['PUBLIC_API_URL', 'https://api.example.org/x'],
+        ['PUBLIC_API_URL', 'https://api.example.org:0'],
         ['CONTACT_SMTP_HOST', 'smtp.example.org:443'], ['CONTACT_SMTP_PORT', '0'], ['CONTACT_SMTP_PORT', '65536'],
         ['CONTACT_MESSAGE_ID_DOMAIN', 'mail@spoof.invalid'], ['CONTACT_MESSAGE_ID_DOMAIN', 'mail.example.org\r\nBcc:']
     ]) assert.throws(() => render({ previous: '', changes: { ...custom, [key]: value } }), '거부할 항목 ' + key);
