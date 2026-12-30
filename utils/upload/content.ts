@@ -1,14 +1,16 @@
+import { publicEndpoints } from '../deployment';
 import { imageError } from './image';
 
-export const mediaOrigin = 'https://noonday.io';
+export const { site: mediaOrigin, mediaOrigins } = publicEndpoints();
 export const mediaPrefix = '/api/media/';
+export const mediaPrefixes = [...mediaOrigins.map(origin => origin + mediaPrefix), mediaPrefix];
 export const imageSettings = ['site_logo', 'favicon', 'og_image', 'avatar_url', 'personal_avatar_url', 'intro_avatar_url', 'hero_image_light', 'hero_image_dark'];
 export const filenamePattern = /^[a-f0-9]{64}(?:-p)?\.(?:jpg|png|gif|webp)$/;
 export const mediaUrl = (file: string) => mediaOrigin + mediaPrefix + file;
 
 export function mediaFilename(value: string) {
-    const relative = value.startsWith(mediaOrigin + '/') ? value.slice(mediaOrigin.length) : value;
-    const file = relative.startsWith(mediaPrefix) && relative.slice(mediaPrefix.length);
+    const prefix = mediaPrefixes.find(base => value.startsWith(base));
+    const file = prefix && value.slice(prefix.length);
     return file && filenamePattern.test(file) ? file : undefined;
 }
 
@@ -16,7 +18,7 @@ export function mediaFilename(value: string) {
 export function imageInputLimit(value: unknown, limit: number) {
     if (typeof value === 'string' && /^(?:https:)?\/\//i.test(value.trim())) {
         try {
-            if (new URL(value, mediaOrigin).origin !== mediaOrigin) return 4096;
+            if (!mediaOrigins.includes(new URL(value, mediaOrigin).origin)) return 4096;
         } catch {
             return limit;
         }
@@ -231,7 +233,7 @@ export async function rewriteImages(kind: Kind, input: Record<string, any>, stor
             let url;
             try { url = new URL(text, mediaOrigin); }
             catch { throw imageError('이미지 주소를 확인해 주세요.'); }
-            if (url.origin === mediaOrigin) {
+            if (mediaOrigins.includes(url.origin)) {
                 if (url.pathname.startsWith(mediaPrefix)) throw imageError('올바른 관리 이미지 주소를 사용해 주세요.');
             } else {
                 const source = text.startsWith('//') ? 'https:' + text : text;

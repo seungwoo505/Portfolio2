@@ -285,3 +285,31 @@ test('문의 사본과 담당자 알림을 각각 켜고 꺼도 항상 저장하
         assert.deepEqual(deliveries, [visitorEnabled && 'guest+web@example.org', ownerEnabled && mail.owner].filter(Boolean));
     }
 });
+
+test('SMTP 서버와 포트, 담당자 메일 식별자 도메인만 환경에 맞춰 변경한다', async t => {
+    const { loadContactTransport, sendContactEmails } = require('../utils/contact-mail');
+    const { mailDefaults } = require('../utils/editor-settings');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'contact-env-'));
+    const env = { NODE_ENV: 'production', CONTACT_SMTP_HOST: 'smtp.example.org', CONTACT_SMTP_PORT: '465',
+        CONTACT_MESSAGE_ID_DOMAIN: 'alerts.example.org' };
+    const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+    Object.assign(process.env, env);
+    t.after(() => {
+        for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const file = path.join(dir, 'test.json');
+    fs.writeFileSync(file, JSON.stringify({ user: 'demo', pass: 'fixture-only' }), { mode: 0o600 });
+    const transport = loadContactTransport(file);
+    assert.equal(transport.options.host, env.CONTACT_SMTP_HOST);
+    assert.equal(transport.options.port, 465);
+    assert.equal(transport.options.secure, true);
+    transport.close();
+    const messages = [];
+    await sendContactEmails({ sendMail: async mail => messages.push(mail) },
+        { ...inquiry, id: 44 }, { ...mailDefaults, ...legacyMail, visitorEnabled: false });
+    assert.match(messages[0].messageId, /@alerts\.example\.org>$/);
+});

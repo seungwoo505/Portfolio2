@@ -125,7 +125,11 @@ jobs:
           package-manager-cache: false
       - name: 운영용 API와 웹 빌드
         env:
-          BUILD_API_URL: ${{ vars.PORTFOLIO_BUILD_API_URL || 'https://api.noonday.io' }}
+          BUILD_API_URL: ${{ vars.PORTFOLIO_BUILD_API_URL || vars.PORTFOLIO_PUBLIC_API_URL || 'https://api.noonday.io' }}
+          NEXT_PUBLIC_API_URL: ${{ vars.PORTFOLIO_PUBLIC_API_URL || 'https://api.noonday.io' }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.PORTFOLIO_SITE_URL || 'https://noonday.io' }}
+          NEXT_PUBLIC_LEGACY_MEDIA_ORIGINS: ${{ vars.PORTFOLIO_LEGACY_MEDIA_ORIGINS || 'https://noonday.io' }}
+          NEXT_PUBLIC_IMAGE_ORIGINS: ${{ vars.PORTFOLIO_IMAGE_ORIGINS }}
         run: bash backend/.github/scripts/build-release.sh
       - name: OCI에 릴리스 전달 및 서비스 상태 확인
         env:

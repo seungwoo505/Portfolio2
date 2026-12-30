@@ -2,9 +2,13 @@ import { lookup } from 'node:dns/promises';
 import { isIP, type LookupFunction } from 'node:net';
 import { get } from 'node:https';
 import ipaddr from 'ipaddr.js';
+import { publicEndpoints } from '../deployment';
 import { imageError } from './image';
 
 const { uploadMaxFileSize } = require('./storage');
+
+const { api, mediaOrigins } = publicEndpoints();
+const localHosts = [api, ...mediaOrigins].map(origin => new URL(origin).hostname);
 
 type Address = { address: string, family: number };
 type Download = { body: Buffer, mime: string } | { redirect: string };
@@ -74,7 +78,8 @@ export async function downloadImage(input: string, deps = { lookup, read }, sign
             signal.throwIfAborted();
             const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
             if (url.protocol !== 'https:' || url.username || url.password || url.port || url.href.length > 4096 ||
-                !host || /(^|\.)(localhost|local|internal|noonday\.io)$/.test(host)) throw invalid();
+                !host || /(^|\.)(localhost|local|internal)$/.test(host) ||
+                localHosts.some(local => host === local || host.endsWith('.' + local))) throw invalid();
             const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await deps.lookup(host, { all: true });
             if (!addresses.length || !addresses.every(({ address }) => isPublicAddress(address))) throw invalid();
             const ip = addresses.find(item => item.family === 4) || addresses[0];

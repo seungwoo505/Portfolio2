@@ -1,4 +1,4 @@
-import { mediaUrl } from '../../utils/upload/content';
+import { mediaPrefixes } from '../../utils/upload/content';
 
 const {
     defaultQueryContext,
@@ -64,11 +64,11 @@ module.exports = {
             view_count, meta_title, meta_keywords, created_at, updated_at, excerpt, meta_description,
             (SELECT size_bytes FROM media_files
              WHERE filename = CONVERT(SUBSTRING_INDEX(projects.featured_image, '/', -1) USING ascii)
-             AND projects.featured_image = CONCAT('https://noonday.io/api/media/', filename)) AS featured_image_bytes,
+             AND projects.featured_image IN (${mediaPrefixes.map(() => 'CONCAT(?, filename)').join(', ')})) AS featured_image_bytes,
             EXISTS (SELECT 1 FROM project_images WHERE project_id = projects.id) AS has_gallery` : '*';
         const project = await executeQuerySingle(`
             SELECT ${columns} FROM projects WHERE slug = ?${compact ? ' AND is_published = 1' : ''}
-        `, [slug]);
+        `, compact ? [...mediaPrefixes, slug] : [slug]);
 
         if (!project) return null;
 
@@ -86,9 +86,11 @@ module.exports = {
     },
 
     async getLegacyCover(file: string) {
+        const urls = mediaPrefixes.flatMap(prefix => [prefix + file, prefix + file.replace('.gif', '-p.gif')]);
         return executeQuerySingle(
-            'SELECT featured_image FROM projects WHERE legacy_cover_file = ? AND is_published = 1 AND featured_image IN (?, ?) LIMIT 1',
-            [file, mediaUrl(file), mediaUrl(file.replace('.gif', '-p.gif'))]
+            `SELECT featured_image FROM projects WHERE legacy_cover_file = ? AND is_published = 1
+                AND featured_image IN (${urls.map(() => '?').join(', ')}) LIMIT 1`,
+            [file, ...urls]
         );
     },
 

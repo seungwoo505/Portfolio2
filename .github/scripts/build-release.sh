@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${RUNNER_TEMP:?}" "${BUILD_API_URL:?}"
+: "${RUNNER_TEMP:?}" "${BUILD_API_URL:?}" "${NEXT_PUBLIC_API_URL:?}" "${NEXT_PUBLIC_SITE_URL:?}"
 node --input-type=module <<'JS'
 import { readFileSync } from 'node:fs';
 import { platform, arch, versions } from 'node:process';
@@ -13,8 +13,10 @@ for (const app of ['backend', 'frontend']) {
   }
 }
 const origin = process.env.BUILD_API_URL;
-const url = new URL(origin);
-if (origin !== url.origin || url.protocol !== 'https:') throw new Error('공개 HTTPS API 원본 주소를 지정하세요.');
+for (const address of [origin, process.env.NEXT_PUBLIC_API_URL, process.env.NEXT_PUBLIC_SITE_URL]) {
+  const url = URL.parse(address);
+  if (!url || address !== url.origin || url.protocol !== 'https:') throw new Error('공개 HTTPS 원본 주소를 지정하세요.');
+}
 const response = await fetch(`${origin}/public/projects?limit=1`, {
   signal: AbortSignal.timeout(15000),
   redirect: 'error',
@@ -26,10 +28,19 @@ JS
 (
   cd frontend
   npm ci --include=dev --include=optional
-  export NEXT_PUBLIC_API_URL=https://api.noonday.io
   export INTERNAL_API_URL="$BUILD_API_URL" SERVER_PUBLIC_API_FALLBACK_URL="$BUILD_API_URL"
   npm run build
   npm run prepare:images --if-present
+  # 실행 환경에서도 브라우저 빌드와 동일한 공개 주소만 사용한다.
+  node --input-type=module <<'JS'
+import { writeFileSync } from 'node:fs';
+const list = value => (value || '').split(',').map(item => item.trim()).join(',');
+const env = process.env;
+writeFileSync('.next/portfolio-origins.json', JSON.stringify({
+  api: env.NEXT_PUBLIC_API_URL, site: env.NEXT_PUBLIC_SITE_URL,
+  media: list(env.NEXT_PUBLIC_LEGACY_MEDIA_ORIGINS), images: list(env.NEXT_PUBLIC_IMAGE_ORIGINS),
+}));
+JS
 )
 
 out="$RUNNER_TEMP/portfolio"

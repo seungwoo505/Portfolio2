@@ -1,3 +1,5 @@
+import { contactServer, publicEndpoints } from './deployment';
+
 const { parseIntegerEnv } = require('./env-number');
 const { getPasswordByteLimitError } = require('./admin-validation');
 
@@ -119,6 +121,12 @@ const validateProductionEnv = (env: EnvMap = process.env) => {
     validateSecret(errors, env, 'JWT_REFRESH_SECRET');
     validateUrl(errors, env, 'MY_HOST');
     validateBootstrapCredentials(errors, env);
+    try {
+        publicEndpoints(env);
+        contactServer(env);
+    } catch (error) {
+        errors.push((error instanceof Error ? error.message : 'PUBLIC_SITE_URL') + ' 환경 변수의 형식을 확인해 주세요.');
+    }
 
     const dbPort = valueOf(env, 'DB_PORT');
     const dbPortNumber = parseIntegerEnv(dbPort, {

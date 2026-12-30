@@ -1,5 +1,6 @@
 const { readFileSync } = require('node:fs');
 const { parseEnv } = require('node:util');
+const { defaultSiteOrigin, publicEndpoints } = require('./deployment');
 const { validateProductionEnv } = require('./env-validation');
 
 const credentials = ['DB_PASSWORD', 'JWT_SECRET', 'JWT_REFRESH_SECRET'];
@@ -14,6 +15,8 @@ const numbers = [
 ];
 const allowed = new Set([
   ...credentials, ...numbers, 'DB_HOST', 'DB_PORT', 'DB_USER', 'DB_SCHEMA',
+  'PUBLIC_SITE_URL', 'PUBLIC_API_URL', 'LEGACY_MEDIA_ORIGINS',
+  'CONTACT_SMTP_HOST', 'CONTACT_SMTP_PORT', 'CONTACT_MESSAGE_ID_DOMAIN',
   'MY_HOST', 'CORS_ADDITIONAL_ORIGIN', 'TRUST_PROXY', 'REDIS_SOCKET',
   'OPENAI_API_KEY', 'OPENAI_MODEL', 'LOG_LEVEL', 'ENABLE_VERBOSE_LOGS', 'LOG_MAX_SIZE', 'LOG_MAX_FILES',
 ]);
@@ -25,7 +28,7 @@ function check(ok, field = 'API_OPTIONS') {
 }
 
 function render({ previous, changes }) {
-  const env = { MY_HOST: 'https://noonday.io', TRUST_PROXY: '1', ...parseEnv(previous) };
+  const env = { MY_HOST: defaultSiteOrigin, TRUST_PROXY: '1', ...parseEnv(previous) };
   for (const key of credentials) check(typeof changes[key] === 'string' && changes[key].trim(), key);
   for (const [key, value] of Object.entries(changes)) {
     check(allowed.has(key));
@@ -44,7 +47,7 @@ function render({ previous, changes }) {
     const url = URL.parse(env[field]);
     check(url?.protocol === 'https:' && url.origin === env[field], field);
   }
-  check([env.MY_HOST, env.CORS_ADDITIONAL_ORIGIN].includes('https://noonday.io'), 'MY_HOST');
+  check([env.MY_HOST, env.CORS_ADDITIONAL_ORIGIN].includes(publicEndpoints(env).site), 'MY_HOST');
   check(/^\d+$/.test(env.TRUST_PROXY) && Number.isSafeInteger(Number(env.TRUST_PROXY)), 'TRUST_PROXY');
   if (env.REDIS_SOCKET) check(env.REDIS_SOCKET.startsWith('/'), 'REDIS_SOCKET');
   if (env.OPENAI_API_KEY !== undefined) check(env.OPENAI_API_KEY.trim(), 'OPENAI_API_KEY');

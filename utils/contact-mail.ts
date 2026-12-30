@@ -1,3 +1,4 @@
+import { contactServer } from './deployment';
 import type { Transporter } from 'nodemailer';
 import type { MailSettings } from './editor-settings';
 
@@ -19,10 +20,10 @@ function loadContactTransport(file = '/etc/portfolio2/contact-mail.json'): Trans
         if (typeof user !== 'string' || !user.trim() || typeof pass !== 'string' || !pass.trim()) {
             throw new Error('발송 계정 누락');
         }
+        const { host, port } = contactServer();
         return nodemailer.createTransport({
-            host: 'smtp.email.ap-tokyo-1.oci.oraclecloud.com',
-            port: 587,
-            secure: false,
+            host, port,
+            secure: port === 465,
             requireTLS: true,
             tls: { minVersion: 'TLSv1.2' },
             auth: { user, pass },
@@ -62,7 +63,7 @@ async function sendContactEmails(transport: Transporter, { id, name, email, subj
             recipient: 'owner',
             to: owner,
             replyTo: email,
-            messageId: `<${randomUUID()}@api.noonday.io>`,
+            messageId: `<${randomUUID()}@${contactServer().messageDomain}>`,
             subject: header(config.ownerSubject),
             headers: { 'Auto-Submitted': 'auto-generated' },
             text: render(config.ownerBody)

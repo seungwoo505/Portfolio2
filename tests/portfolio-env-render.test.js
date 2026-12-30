@@ -70,3 +70,20 @@ test('잘못된 설정을 거절할 때 항목 이름만 알려 준다', () => {
     assert.equal(result.stdout, '');
     assert.equal(result.stderr, 'DB_PORT');
 });
+
+test('공개 사이트와 API, 과거 미디어 원본, 메일 도메인을 검증하고 CORS 허용 목록과 대조한다', () => {
+    const custom = {
+        ...settings, PUBLIC_SITE_URL: 'https://site.example.org', PUBLIC_API_URL: 'https://api.example.org',
+        MY_HOST: 'https://site.example.org', LEGACY_MEDIA_ORIGINS: 'https://old.example.org,https://older.example.org',
+        CONTACT_SMTP_HOST: 'smtp.example.org', CONTACT_SMTP_PORT: '465', CONTACT_MESSAGE_ID_DOMAIN: 'mail.example.org'
+    };
+    const result = parseEnv(render({ previous: '', changes: custom }));
+    for (const key of Object.keys(custom)) assert.equal(result[key], custom[key]);
+    for (const [key, value] of [
+        ['PUBLIC_SITE_URL', 'https://wrong.example.org'], ['PUBLIC_API_URL', 'https://u:p@api.example.org'],
+        ['LEGACY_MEDIA_ORIGINS', 'https://*.example.org'], ['PUBLIC_SITE_URL', 'http://site.example.org'],
+        ['LEGACY_MEDIA_ORIGINS', 'https://127.0.0.1'], ['PUBLIC_API_URL', 'https://api.example.org/x'],
+        ['CONTACT_SMTP_HOST', 'smtp.example.org:443'], ['CONTACT_SMTP_PORT', '0'], ['CONTACT_SMTP_PORT', '65536'],
+        ['CONTACT_MESSAGE_ID_DOMAIN', 'mail@spoof.invalid'], ['CONTACT_MESSAGE_ID_DOMAIN', 'mail.example.org\r\nBcc:']
+    ]) assert.throws(() => render({ previous: '', changes: { ...custom, [key]: value } }), '거부할 항목 ' + key);
+});
