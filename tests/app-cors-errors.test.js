@@ -6,7 +6,9 @@ const { startRouterServer } = require('./helpers/http-route-server');
 
 process.env.LOCALHOST = 'http://localhost:42345';
 stubRootModule(['log.ts'], createNoopLogger());
-stubRootModule(['models', 'site-settings.ts'], { getValue: async () => false });
+stubRootModule(['models', 'site-settings.ts'], {
+    getPublicAccess: async () => ({ maintenance: false, blog: false, projects: true })
+});
 const publicRouter = express.Router();
 publicRouter.post('/probe', (_req, res) => res.json({ success: true }));
 for (const [route, router] of [['public', publicRouter], ['admin', express.Router()], ['monitoring', express.Router()]]) {
@@ -50,5 +52,18 @@ test('요청 제한 응답에도 CORS를 적용하고 허용하지 않은 Origin
         });
         assert.equal(preflight.status, 204);
         assert.equal(preflight.headers.get('access-control-allow-origin'), process.env.LOCALHOST);
+    } finally { await server.close(); }
+});
+
+test('블로그를 끄면 상세 요청에도 공개 캐시를 막고 허용 Origin을 유지한다', async () => {
+    const server = await startRouterServer(app);
+    try {
+        const response = await fetch(server.baseUrl + '/public/posts/example', {
+            headers: { Origin: process.env.LOCALHOST }
+        });
+        assert.equal(response.status, 404);
+        assert.equal(response.headers.get('cache-control'), 'no-store');
+        assert.equal(response.headers.get('access-control-allow-origin'), process.env.LOCALHOST);
+        assert.equal((await response.json()).success, false);
     } finally { await server.close(); }
 });
