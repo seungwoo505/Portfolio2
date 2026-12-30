@@ -171,7 +171,7 @@ export function validateEditorSetting(key: string, value: unknown, isPublic?: bo
                 if (key === 'blogSort') return ['published_at', 'created_at', 'title', 'view_count'].includes(String(item)) && typeof item === 'string';
                 if (key === 'projectSort') return ['created_at', 'title', 'view_count', 'display_order'].includes(String(item)) && typeof item === 'string';
                 if (['showDate','showViews','showReadingTime'].includes(key)) return typeof item === 'boolean';
-                if (['homeLength','blogLength','projectLength'].includes(key)) return integer(item, 500, 30);
+                if (['homeLength','blogLength','projectLength','rssLength'].includes(key)) return integer(item, 500, 30);
                 return ['completedColor','ongoingColor','plannedColor','pausedColor','operatingColor'].includes(key)
                     && typeof item === 'string' && (!item || /^#[0-9a-f]{6}$/i.test(item));
             })) return { error: '정렬, 요약 길이, 통계 표시 및 상태 색상을 확인해 주세요.' };

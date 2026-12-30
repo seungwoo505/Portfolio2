@@ -124,11 +124,11 @@ test('공개 화면 동작 스위치는 사용 안 함과 비공개를 함께 �
 
 test('목록 설정은 실제 정렬 키, 표시 여부, 안전한 색상과 글자 수만 허용한다', () => {
     const accepted = { blogSort: 'title', projectSort: 'display_order', showViews: false, showDate: true,
-        showReadingTime: false, homeLength: 30, blogLength: 500, projectLength: 155, completedColor: '#125678' };
+        showReadingTime: false, homeLength: 30, blogLength: 500, rssLength: 70, projectLength: 155, completedColor: '#125678' };
     assert.deepEqual(normalize('display_options', accepted).settings.display_options.value, accepted);
     assert.equal(normalize('display_options', accepted).settings.display_options.type, 'json');
     for (const bad of [{ blogSort: 'display_order' }, { projectSort: 'published_at' }, { showDate: 'true' }, { foo: true },
-        { projectLength: 501 }, { homeLength: 29 }, { blogLength: 140.5 }, { completedColor: 'red' }]) {
+        { projectLength: 501 }, { rssLength: -1 }, { homeLength: 29 }, { blogLength: 140.5 }, { completedColor: 'red' }]) {
         assert.ok(normalize('display_options', bad).error);
     }
 });
