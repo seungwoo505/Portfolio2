@@ -118,6 +118,18 @@ test('태그 경로와 쿼리의 화면용 응답 형식과 필터가 일치한�
     }
 });
 
+test('검색 설명만 있는 기존 프로젝트도 홈과 목록에서 요약을 제공하며 본문이 생기면 본문을 우선한다', async () => {
+    const project = { id: 1, title: '호환', slug: 'meta', meta_description: '검색용 설명', is_published: true };
+    const router = loadPublicRoute({
+        Projects: { getWithFilters: async () => [project, { ...project, id: 2, content_text: '추가한 본문' }], getCountWithFilters: async () => 2 },
+        SiteSettings: { getValue: async () => null }
+    });
+    for (const mode of ['cards', 'home']) {
+        const { body } = await requestJson(router, '/projects?projection=' + mode);
+        assert.deepEqual(body.data.map(item => item.excerpt || item.content_text), ['검색용 설명', '추가한 본문']);
+    }
+});
+
 test('관리자가 지정한 자동 요약 길이는 홈·목록에 적용하고 직접 쓴 요약은 그대로 둔다', async () => {
     const model = {
         getWithFilters: async () => [{ ...entry, content_text: '가'.repeat(600) }, { ...entry, id: 2, excerpt: '요'.repeat(400) }],

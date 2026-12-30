@@ -7,7 +7,8 @@ test('관리자 목록은 설정 길이까지 자동 요약하며 편집용 본�
         { id: 1, content_text: '가'.repeat(80), excerpt: null, description: null },
         { id: 2, content: '<p>' + '나'.repeat(80) + '</p>', excerpt: '', description: ' ' },
         { id: 3, content: '기존 본문', description: '한 줄 소개' },
-        { id: 4, content_text: '수동', excerpt: '다'.repeat(70) }
+        { id: 4, content_text: '수동', excerpt: '다'.repeat(70) },
+        { id: 5, meta_description: '검색 설명만 등록' }
     ];
     const router = loadAdminRoute(['routes', 'admin', 'projects.ts'], [
         { segments: ['models', 'projects.ts'], moduleExports: { getAll: async () => items, getCountWithFilters: async () => items.length } },
@@ -16,7 +17,8 @@ test('관리자 목록은 설정 길이까지 자동 요약하며 편집용 본�
     const result = await requestJson(router, '/projects');
     assert.equal(result.status, 200);
     assert.deepEqual(result.body.data, [
-        { ...items[0], auto_summary: '가'.repeat(37) }, { ...items[1], auto_summary: '나'.repeat(37) }, items[2], items[3]
+        { ...items[0], auto_summary: '가'.repeat(37) }, { ...items[1], auto_summary: '나'.repeat(37) }, items[2], items[3],
+        { ...items[4], auto_summary: items[4].meta_description }
     ]);
 });
 

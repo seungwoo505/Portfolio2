@@ -1,4 +1,4 @@
-import { automaticProjectSummary, summaryLimit } from '../../public/common/projections';
+import { automaticProjectSummary, needsProjectSummary, summaryLimit } from '../../public/common/projections';
 import { prepareContent, mediaFailure } from '../uploads/managed';
 import type { Request, Response, Router } from 'express';
 
@@ -266,7 +266,7 @@ const router: Router = express.Router();
  *                 maxLength: 255
  *               description:
  *                 type: string
- *                 description: 설명. 비어 있으면 excerpt, meta_description, content_text, content 순으로 대체하며 대체값은 500자로 자릅니다.
+ *                 description: 한 줄 소개. 요약과 소개가 비어 있으면 조회할 때 설정한 길이로 본문을 요약합니다. 본문도 비어 있으면 검색 설명을 사용합니다.
  *                 nullable: true
  *               detailed_description:
  *                 type: string
@@ -680,9 +680,7 @@ router.get('/projects', authenticateToken, requirePermission('projects.read'), a
             ]);
         }
 
-        const needsSummary = projects.some(item => !item.excerpt?.trim() && !item.description?.trim() &&
-            (item.content_text || item.content_html || item.content || item.detailed_description || item.long_description));
-        const length = needsSummary ? await summaryLimit('projectLength') : undefined;
+        const length = projects.some(needsProjectSummary) ? await summaryLimit('projectLength') : undefined;
         res.json({
             success: true,
             data: length ? projects.map(item => {

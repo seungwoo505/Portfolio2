@@ -79,7 +79,7 @@ module.exports = {
         const { projection } = filters;
         let columns = filters.view === 'list' ? listColumns : filters.view === 'search' ? searchColumns : 'p.*';
         if (projection === 'cards') columns = listColumns;
-        if (projection === 'home') columns = `p.id, p.title, p.slug, p.description, p.excerpt, p.thumbnail_image,
+        if (projection === 'home') columns = `p.id, p.title, p.slug, p.description, p.excerpt, p.meta_description, p.thumbnail_image,
             p.featured_image, p.is_featured, p.is_published, p.view_count, ${previewColumns}`;
         if (projection === 'body') columns = `p.id, p.is_published, ${searchContent} AS content, p.content_text, p.detailed_description`;
         const projects = await readPage(executeQuery, columns, `FROM projects p ${whereClause}`,

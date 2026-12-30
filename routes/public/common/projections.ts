@@ -43,10 +43,17 @@ export function postProjection(item, projection: string, length = projection ===
     };
 }
 
+export function needsProjectSummary(item) {
+    return !item.excerpt?.trim() && !item.description?.trim() && Boolean(
+        item.content_text || item.content_html || item.content || item.detailed_description || item.long_description || item.meta_description
+    );
+}
+
 export function automaticProjectSummary(item, length: number) {
-    if (item.excerpt?.trim() || item.description?.trim()) return;
+    if (!needsProjectSummary(item)) return;
     const { content_text, content_html, content, detailed_description, long_description } = item;
-    return preview(bodyText({ content_text, content_html, content: content || detailed_description || long_description }), length);
+    const text = bodyText({ content_text, content_html, content: content || detailed_description || long_description });
+    return preview(text || item.meta_description?.trim() || '', length);
 }
 
 export function projectProjection(item, projection: string, length = 160) {

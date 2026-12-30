@@ -290,7 +290,7 @@ const router: Router = express.Router();
  *                 maxLength: 255
  *               description:
  *                 type: string
- *                 description: 설명. 비어 있으면 excerpt, meta_description, content_text, content 순으로 대체하며 대체값은 500자로 자릅니다.
+ *                 description: 한 줄 소개. 생략하면 기존 값을 유지합니다. 요약과 소개를 비우면 설정 길이로 본문을 요약하며 본문도 비어 있으면 검색 설명을 사용합니다.
  *                 nullable: true
  *               detailed_description:
  *                 type: string
