@@ -1,5 +1,5 @@
 import type { Request, Response, Router } from 'express';
-import { publicPage, projectProjection, bodyText, preview } from './common/projections';
+import { publicPage, projectProjection, bodyText, preview, summaryLimit } from './common/projections';
 import { mediaFilename } from '../../utils/upload/content';
 import { publicContentDates } from '../../utils/content-dates';
 
@@ -579,10 +579,10 @@ router.get('/projects/covers/:file', async (req: Request, res: Response) => {
  */
 function projectListItem({
     content_json, content_html, content, content_text, images, detailed_description, long_description, ...project
-}) {
+}, length = 160) {
     if (project.excerpt?.trim() || project.description?.trim()) return project;
     const text = bodyText({ content_text, content_html, content: content || detailed_description || long_description });
-    return { ...project, content_text: preview(text, 160) };
+    return { ...project, content_text: preview(text, length) };
 }
 
 function projectSearchItem({ content_json, content_html, images, long_description, ...project }) {
@@ -595,12 +595,14 @@ router.get('/projects', async (req: Request, res: Response) => {
         if (filters.error) {
             return badRequest(res, filters.error);
         }
+        const length = filters.projection === 'cards' || (!filters.projection && filters.view === 'list')
+            ? await summaryLimit('projectLength') : undefined;
         const { items, meta } = await publicPage(Projects, filters);
         return sendSuccess(res, items.map(item => {
             if (filters.projection === 'body' || filters.projection === 'home') {
                 return publicContentDates(projectProjection(item, filters.projection));
             }
-            if (filters.projection === 'cards' || filters.view === 'list') return publicContentDates(projectListItem(item));
+            if (filters.projection === 'cards' || filters.view === 'list') return publicContentDates(projectListItem(item, length));
             if (filters.view === 'search') return publicContentDates(projectSearchItem(item));
             return publicContentDates(item);
         }), meta);

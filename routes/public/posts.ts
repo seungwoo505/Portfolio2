@@ -1,5 +1,5 @@
 import type { Request, Response, Router } from 'express';
-import { publicPage, postProjection } from './common/projections';
+import { publicPage, postProjection, summaryLimit } from './common/projections';
 import { publicContentDates } from '../../utils/content-dates';
 
 const express = require('express');
@@ -692,9 +692,11 @@ async function listPosts(req: Request, res: Response) {
         if (filters.error) {
             return badRequest(res, filters.error);
         }
-        const { items, meta } = await publicPage(BlogPosts, filters);
+        const length = filters.projection === 'home' ? await summaryLimit('homeLength')
+            : filters.projection === 'cards' ? await summaryLimit('blogLength') : undefined;
+        const { items, meta } = await publicPage(BlogPosts, length ? { ...filters, previewLength: length } : filters);
         return sendSuccess(res, items.map(item => {
-            if (filters.projection) return publicContentDates(postProjection(item, filters.projection));
+            if (filters.projection) return publicContentDates(postProjection(item, filters.projection, length));
             return publicContentDates(filters.view === 'list' ? postListItem(item) : item);
         }), meta);
     } catch (error) {

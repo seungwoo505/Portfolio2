@@ -117,3 +117,18 @@ test('태그 경로와 쿼리의 화면용 응답 형식과 필터가 일치한�
         assert.deepEqual(direct.facets, filtered.facets);
     }
 });
+
+test('관리자가 지정한 자동 요약 길이는 홈·목록에 적용하고 직접 쓴 요약은 그대로 둔다', async () => {
+    const model = {
+        getWithFilters: async () => [{ ...entry, content_text: '가'.repeat(600) }, { ...entry, id: 2, excerpt: '요'.repeat(400) }],
+        getCountWithFilters: async () => 2
+    };
+    const router = loadPublicRoute({ BlogPosts: model, Projects: model, SiteSettings: {
+        getValue: async key => key === 'display_options' ? { homeLength: 48, blogLength: 340, projectLength: 75 } : null
+    } });
+    for (const [path, mode, size] of [['posts','home',48],['posts','cards',340],['projects','cards',75]]) {
+        const { body } = await requestJson(router, '/' + path + '?projection=' + mode);
+        assert.equal((body.data[0].excerpt || body.data[0].content_text).length, size);
+        assert.equal(body.data[1].excerpt.length, 400);
+    }
+});

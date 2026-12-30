@@ -318,7 +318,16 @@ router.post('/skills/categories',
  *               name: { type: string, maxLength: 100 }
  *               display_order: { type: integer, minimum: 1 }
  *     responses:
- *       '200': { description: 수정 완료 }
+ *       '200':
+ *         description: 수정 완료
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [success, message]
+ *               properties:
+ *                 success: { type: boolean }
+ *                 message: { type: string }
  *       '400': { description: 잘못된 분류 이름이나 순서 }
  *       '401': { description: 인증 필요 }
  *       '403': { description: 수정 권한 없음 }

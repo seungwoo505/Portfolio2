@@ -131,7 +131,7 @@ export function validCanonicalPair(scope: unknown, url: unknown) {
 
 const sections = ['hero', 'projects', 'contributions', 'skills', 'blog', 'contact'];
 export const editorTypes = {
-    page_content: 'json', home_layout: 'json', header_links: 'json', footer_links: 'json', technology_aliases: 'json',
+    display_options: 'json', page_content: 'json', home_layout: 'json', header_links: 'json', footer_links: 'json', technology_aliases: 'json',
     home_technology_limit: 'number', blog_tag_limit: 'number',
     home_post_limit: 'number', home_project_limit: 'number', rss_item_limit: 'number', blog_featured_limit: 'number',
     hero_image_light: 'string', hero_image_dark: 'string', canonical_scope: 'string', canonical_url: 'string',
@@ -161,6 +161,16 @@ export function validateEditorSetting(key: string, value: unknown, isPublic?: bo
                 return { error: '홈 섹션은 각각 한 번씩 포함하고 한 개 이상 표시해 주세요.' };
             }
             break;
+        case 'display_options':
+            if (!record(value) || !Object.entries(value).every(([key, item]) => {
+                if (key === 'blogSort') return ['published_at', 'created_at', 'title', 'view_count'].includes(String(item)) && typeof item === 'string';
+                if (key === 'projectSort') return ['created_at', 'title', 'view_count', 'display_order'].includes(String(item)) && typeof item === 'string';
+                if (['showDate','showViews','showReadingTime'].includes(key)) return typeof item === 'boolean';
+                if (['homeLength','blogLength','projectLength'].includes(key)) return integer(item, 500, 30);
+                return ['completedColor','ongoingColor','plannedColor','pausedColor','operatingColor'].includes(key)
+                    && typeof item === 'string' && (!item || /^#[0-9a-f]{6}$/i.test(item));
+            })) return { error: '정렬, 요약 길이, 통계 표시 및 상태 색상을 확인해 주세요.' };
+            return { config: { ...config, is_public: true } };
         case 'page_content':
             if (!record(value) || Object.keys(value).length > 200 || !Object.entries(value).every(([field, entry]) =>
                 typeof entry === 'string' && validCopyField(field, entry) && entry.length <= 2000 &&

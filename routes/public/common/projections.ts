@@ -20,20 +20,27 @@ export function preview(text: string, length: number) {
     return text.slice(0, length).replace(/[\uD800-\uDBFF]$/, '');
 }
 
-export function postProjection(item, projection: string) {
+export async function summaryLimit(key: 'homeLength' | 'blogLength' | 'projectLength') {
+    const settings = await require('../../../models/site-settings').getValue('display_options');
+    const limit = settings?.[key];
+    return Number.isInteger(limit) && limit >= 30 && limit <= 500
+        ? limit : { homeLength: 140, blogLength: 180, projectLength: 160 }[key];
+}
+
+export function postProjection(item, projection: string, length = projection === 'home' ? 140 : 180) {
     const { id, is_published, title, slug, excerpt, created_at, published_at, view_count, is_featured } = item;
     const text = bodyText(item);
     if (projection === 'body') return { id, is_published, content_text: text };
     if (projection === 'home') {
-        return { id, is_published, title, slug, excerpt: excerpt || preview(text, 140), created_at, published_at, view_count };
+        return { id, is_published, title, slug, excerpt: excerpt?.trim() ? excerpt : preview(text, length), created_at, published_at, view_count };
     }
     const { reading_time, meta_description, meta_keywords, tag_details } = item;
     return {
         id, is_published, title, slug, excerpt, created_at, published_at, view_count, is_featured,
         reading_time, meta_description, meta_keywords, tag_details,
-        content_text: preview(text, 180),
-        // SQL에서 잘라온 181번째 문자가 공백이어도 그 뒤에 본문이 남아 있을 수 있다.
-        deferredBody: text.length > 180 || (item.content_text?.length ?? 0) > 180
+        content_text: preview(text, length),
+        // SQL에서 미리 읽은 다음 문자가 공백이어도 그 뒤에 본문이 남아 있을 수 있다.
+        deferredBody: text.length > length || (item.content_text?.length ?? 0) > length
     };
 }
 

@@ -17,8 +17,8 @@ const legacyColumns = `CASE WHEN NULLIF(TRIM(bp.content_text), '') IS NULL THEN 
         THEN bp.content END AS content`;
 
 const baseColumns = 'bp.id, bp.title, bp.slug, bp.excerpt, bp.is_published, bp.is_featured, bp.view_count, bp.published_at, bp.created_at';
-const cardColumns = `${baseColumns}, bp.reading_time, bp.meta_description, bp.meta_keywords,
-    LEFT(TRIM(bp.content_text), 181) AS content_text, ${legacyColumns}`;
+const cardColumns = (limit: number) => `${baseColumns}, bp.reading_time, bp.meta_description, bp.meta_keywords,
+    LEFT(TRIM(bp.content_text), ${limit + 1}) AS content_text, ${legacyColumns}`;
 const listColumns = `${baseColumns}, bp.uuid, bp.featured_image, bp.reading_time, bp.meta_title,
     bp.meta_description, bp.meta_keywords, bp.updated_at, bp.content_text, ${legacyColumns}`;
 
@@ -73,8 +73,10 @@ module.exports = {
 
         const { projection } = filters;
         let columns = filters.view === 'list' ? listColumns : 'bp.*';
-        if (projection === 'cards') columns = cardColumns;
-        if (projection === 'home') columns = `${baseColumns}, LEFT(TRIM(bp.content_text), 141) AS content_text, ${legacyColumns}`;
+        const previewLength = typeof filters.previewLength === 'number' && Number.isInteger(filters.previewLength)
+            && filters.previewLength >= 30 && filters.previewLength <= 500 ? filters.previewLength : undefined;
+        if (projection === 'cards') columns = cardColumns(previewLength ?? 180);
+        if (projection === 'home') columns = `${baseColumns}, LEFT(TRIM(bp.content_text), ${(previewLength ?? 140) + 1}) AS content_text, ${legacyColumns}`;
         if (projection === 'body') columns = `bp.id, bp.is_published, bp.content_text, ${legacyColumns}`;
         const posts = await readPage(executeQuery, columns, `FROM blog_posts bp ${whereClause}`,
             queryParams, orderClause, normalizedFilters, 'bp');
