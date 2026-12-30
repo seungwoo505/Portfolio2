@@ -5,7 +5,8 @@ const PersonalInfo = require('../../models/personal-info');
 const SocialLinks = require('../../models/social-links');
 const SiteSettings = require('../../models/site-settings');
 const { sendSuccess } = require('../../utils/api-response');
-const { cacheKey, cached, fail, ok, preventContentCaching } = require('./common');
+const { fail, preventContentCaching } = require('./common');
+const { webAddress } = require('../../utils/social-link');
 
 const router: Router = express.Router();
 
@@ -17,7 +18,7 @@ const router: Router = express.Router();
  *     tags:
  *       - Profile
  *     security: []
- *     description: 최신 프로필 한 건을 반환합니다. 등록된 프로필이 없으면 data는 null입니다.
+ *     description: 최신 프로필과 공개 연락처, 활성화된 소셜 링크를 반환합니다. 프로필과 소셜 링크가 모두 없으면 data는 null입니다.
  *     responses:
  *       '200':
  *         description: 조회 성공
@@ -244,10 +245,10 @@ router.get('/settings', preventContentCaching, async (req: Request, res: Respons
     }
 });
 
-router.get('/social-links', async (req: Request, res: Response) => {
+router.get('/social-links', preventContentCaching, async (req: Request, res: Response) => {
     try {
-        const data = await cached(cacheKey('social_links', 'all'), () => SocialLinks.getAll());
-        return ok(res, data);
+        const links = await SocialLinks.getAll();
+        return sendSuccess(res, links.filter(link => webAddress(link.url)));
     } catch (error) {
         return fail(res, error, req, '소셜 링크를 가져오는데 실패했습니다.');
     }

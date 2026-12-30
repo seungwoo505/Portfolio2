@@ -3,22 +3,7 @@ import { syncImages } from './media';
 const { executeQuery, executeQuerySingle, executeConnectionQuery, executeConnectionQuerySingle } = require('./db-utils');
 const { withPersonalInfoWriteLock } = require('./personal-info-lock');
 
-const profileFields = [
-    'name',
-    'full_name',
-    'title',
-    'bio',
-    'about',
-    'email',
-    'phone',
-    'location',
-    'avatar_url',
-    'resume_url',
-    'github_url',
-    'linkedin_url',
-    'twitter_url',
-    'instagram_url'
-];
+const profileFields = ['name', 'full_name', 'title', 'bio', 'about', 'location', 'avatar_url', 'resume_url'];
 
 const normalizeProfileInput = (data: Record<string, any> = {}) => {
     const normalized = { ...data };

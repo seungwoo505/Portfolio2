@@ -106,6 +106,8 @@ test('공개 연락처와 소셜 링크를 한 번만 통합하고 삭제·비�
     assert.ok(!current.phone);
     assert.equal(current.social_links.length, 1);
     assert.equal(current.github_url, 'https://github.com/current');
+    await profile.update({ title: '개발', email: 'retired@example.org', github_url: 'https://github.com/retired' });
+    assert.equal((await db.query('SELECT github_url FROM personal_info'))[0][0].github_url, 'https://github.com/current');
     const publicSettings = await settings.getPublicSettings();
     assert.equal(publicSettings.personal_bio, '푸터');
     assert.equal(publicSettings.robots_index, false);

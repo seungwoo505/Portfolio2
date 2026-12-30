@@ -330,6 +330,14 @@ router.get('/projects/covers/:file', async (req: Request, res: Response) => {
  *                       properties:
  *                         id:
  *                           type: integer
+ *                         meta_title:
+ *                           type: string
+ *                           nullable: true
+ *                           description: 검색과 공유에 쓰는 제목
+ *                         meta_description:
+ *                           type: string
+ *                           nullable: true
+ *                           description: 검색과 공유에 쓰는 설명
  *                         title:
  *                           type: string
  *                         slug:

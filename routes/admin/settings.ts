@@ -179,6 +179,20 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *                   example: true
  *                 message:
  *                   type: string
+ *                 data:
+ *                   type: object
+ *                   properties:
+ *                     revisions:
+ *                       type: object
+ *                       description: 이번에 저장한 설정 키별 최신 버전
+ *                       additionalProperties: { type: string, nullable: true }
+ *                     page_content:
+ *                       type: object
+ *                       description: 페이지 문구를 저장한 경우 다른 탭의 수정도 반영된 결과
+ *                       additionalProperties: { type: string }
+ *                     images:
+ *                       type: object
+ *                       additionalProperties: { type: string, nullable: true }
  *       '409':
  *         description: 다른 사용자가 동일한 항목을 먼저 변경함
  *       '400':

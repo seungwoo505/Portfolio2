@@ -52,12 +52,6 @@ const router = express.Router();
  *                     about:
  *                       type: string
  *                       nullable: true
- *                     email:
- *                       type: string
- *                       nullable: true
- *                     phone:
- *                       type: string
- *                       nullable: true
  *                     location:
  *                       type: string
  *                       nullable: true
@@ -68,18 +62,6 @@ const router = express.Router();
  *                       type: string
  *                       nullable: true
  *                     resume_url:
- *                       type: string
- *                       nullable: true
- *                     github_url:
- *                       type: string
- *                       nullable: true
- *                     linkedin_url:
- *                       type: string
- *                       nullable: true
- *                     twitter_url:
- *                       type: string
- *                       nullable: true
- *                     instagram_url:
  *                       type: string
  *                       nullable: true
  *                   nullable: true
@@ -110,7 +92,7 @@ const router = express.Router();
  *       - bearerAuth: []
  *     description: >-
  *       필요 권한: personal_info.update. 생략한 필드는 보존합니다. name과 full_name은 서로의 별칭이며 profile_image는 avatar_url의 별칭입니다.
- *       기존 레코드가 없으면 생성합니다.
+ *       기존 레코드가 없으면 생성합니다. 연락처는 /admin/settings, 소셜 주소는 /admin/social-links에서 관리합니다.
  *     requestBody:
  *       required: true
  *       content:
@@ -136,14 +118,6 @@ const router = express.Router();
  *               about:
  *                 type: string
  *                 nullable: true
- *               email:
- *                 type: string
- *                 nullable: true
- *                 maxLength: 255
- *               phone:
- *                 type: string
- *                 nullable: true
- *                 maxLength: 50
  *               location:
  *                 type: string
  *                 nullable: true
@@ -157,22 +131,6 @@ const router = express.Router();
  *                 nullable: true
  *                 maxLength: 500
  *               resume_url:
- *                 type: string
- *                 nullable: true
- *                 maxLength: 500
- *               github_url:
- *                 type: string
- *                 nullable: true
- *                 maxLength: 500
- *               linkedin_url:
- *                 type: string
- *                 nullable: true
- *                 maxLength: 500
- *               twitter_url:
- *                 type: string
- *                 nullable: true
- *                 maxLength: 500
- *               instagram_url:
  *                 type: string
  *                 nullable: true
  *                 maxLength: 500
@@ -208,12 +166,6 @@ const router = express.Router();
  *                     about:
  *                       type: string
  *                       nullable: true
- *                     email:
- *                       type: string
- *                       nullable: true
- *                     phone:
- *                       type: string
- *                       nullable: true
  *                     location:
  *                       type: string
  *                       nullable: true
@@ -224,18 +176,6 @@ const router = express.Router();
  *                       type: string
  *                       nullable: true
  *                     resume_url:
- *                       type: string
- *                       nullable: true
- *                     github_url:
- *                       type: string
- *                       nullable: true
- *                     linkedin_url:
- *                       type: string
- *                       nullable: true
- *                     twitter_url:
- *                       type: string
- *                       nullable: true
- *                     instagram_url:
  *                       type: string
  *                       nullable: true
  *                   additionalProperties: true

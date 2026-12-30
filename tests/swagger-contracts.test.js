@@ -42,7 +42,22 @@ test('관리자 API 문서가 저장 한도와 상태 필터, 중복 태그 응�
         assert.ok(op.responses['409']);
     }
     assert.equal(fields(paths['/admin/skills'].post).years_of_experience.maximum, 99.9);
-    assert.equal(fields(paths['/admin/personal-info'].put).name.maxLength, 150);
+    const profile = paths['/admin/personal-info'];
+    assert.equal(fields(profile.put).name.maxLength, 150);
+    for (const key of ['email', 'phone', 'github_url', 'linkedin_url', 'twitter_url', 'instagram_url']) {
+        assert.equal(fields(profile.put)[key], undefined);
+        for (const op of [profile.get, profile.put]) {
+            const data = op.responses['200'].content['application/json'].schema.properties.data;
+            assert.equal(data.properties[key], undefined);
+        }
+    }
+    const saved = paths['/admin/settings'].put.responses['200'].content['application/json'].schema.properties.data;
+    assert.equal(saved.properties.revisions.additionalProperties.type, 'string');
+    for (const path of ['/public/projects/{slug}', '/public/posts/{slug}']) {
+        const data = paths[path].get.responses['200'].content['application/json'].schema.allOf[1].properties.data;
+        assert.equal(data.properties.meta_title.type, 'string');
+        assert.equal(data.properties.meta_description.type, 'string');
+    }
 });
 
 test('MY_HOST가 프런트엔드 주소여도 문서는 현재 API 서버로만 요청한다', async () => {

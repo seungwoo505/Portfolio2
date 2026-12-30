@@ -108,7 +108,9 @@ test('public cache settings fall back when environment values are invalid', asyn
             }
         });
 
-        const { status, body, cacheControl } = await requestJson(router, '/social-links');
+        const { cached, ok } = require('../routes/public/common');
+        router.get('/cache-check', async (_req, res) => ok(res, await cached('example', () => [])));
+        const { status, body, cacheControl } = await requestJson(router, '/cache-check');
 
         assert.equal(status, 200);
         assert.equal(body.success, true);
@@ -123,4 +125,19 @@ test('public cache settings fall back when environment values are invalid', asyn
             }
         });
     }
+});
+
+test('공개 소셜 주소를 숨기면 다음 요청부터 사라지고 잘못된 과거 주소는 제외된다', async () => {
+    const link = { platform: '프로필', url: 'https://site.example.org/me' };
+    let visible = [link, { platform: '이전 주소', url: 'https://user@example.org' }];
+    const router = loadPublicRoute({
+        SocialLinks: { getAll: async () => visible },
+        CacheUtils: { generateKey: () => 'social', cacheApiResponse: async (_key, load) => load() }
+    });
+    const read = () => requestJson(router, '/social-links');
+    const result = await read();
+    assert.equal(result.cacheControl, 'no-store');
+    assert.deepEqual(result.body.data, [link]);
+    visible = [];
+    assert.deepEqual((await read()).body.data, []);
 });
