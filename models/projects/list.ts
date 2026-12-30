@@ -13,7 +13,7 @@ const {
 } = require('./filters');
 
 const summaryColumns = `
-    p.id, p.title, p.slug, p.description, p.short_description, p.excerpt, p.meta_description,
+    p.id, p.title, p.slug, p.description, p.short_description, p.excerpt, p.meta_title, p.meta_description,
     p.thumbnail_image, p.featured_image, p.demo_url, p.github_url, p.technologies, p.start_date,
     p.end_date, p.is_ongoing, p.status, p.is_featured, p.is_published, p.display_order,
     p.view_count, p.meta_keywords, p.created_at, p.updated_at`;

@@ -269,3 +269,19 @@ test('문의 제목을 비워 두면 관리자가 지정한 대체 문구를 사
     }, { ...mailDefaults, ...legacyMail, noSubject: '제목 미기재', ownerSubject: '{{subject}}' });
     assert.equal(deliveries[1].subject, '제목 미기재');
 });
+
+test('문의 사본과 담당자 알림을 각각 켜고 꺼도 항상 저장하고 사본 안내는 실제 발송 조건을 따른다', async () => {
+    for (const visitorEnabled of [false, true]) for (const ownerEnabled of [false, true]) {
+        let saved = 0;
+        const deliveries = [];
+        const mail = { ...legacyMail, visitorEnabled, ownerEnabled };
+        const router = contactRoute({ sendMail: async options => { deliveries.push(options.to); } }, {
+            mail, save: async () => ++saved
+        });
+        const state = await requestJson(router, '/contact/status');
+        assert.deepEqual(state.body.data, visitorEnabled ? { enabled: true, emailCopy: true } : { enabled: true });
+        assert.equal((await post(router)).status, 201);
+        assert.equal(saved, 1);
+        assert.deepEqual(deliveries, [visitorEnabled && 'guest+web@example.org', ownerEnabled && mail.owner].filter(Boolean));
+    }
+});

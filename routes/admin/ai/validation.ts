@@ -54,7 +54,7 @@ const normalizeTechTags = (techTags: unknown = []): string[] => {
         throw new AiValidationError(`techTags는 최대 ${AI_TECH_TAGS_MAX}개까지 허용됩니다.`);
     }
 
-    return techTags
+    const names = techTags
         .map((tag: TechTagInput) => {
             if (typeof tag === 'string') {
                 return tag.trim();
@@ -72,8 +72,10 @@ const normalizeTechTags = (techTags: unknown = []): string[] => {
                 throw new AiValidationError(`techTags 항목은 최대 ${AI_TECH_TAG_MAX_LENGTH}자까지 허용됩니다.`);
             }
 
+            if (/[\x00-\x1f\x7f]/.test(tag)) throw new AiValidationError('기술 태그에 제어 문자를 넣을 수 없습니다.');
             return tag;
         });
+    return [...new Set(names)];
 };
 
 const normalizeMaxKeywords = (value: unknown = 10): number => {

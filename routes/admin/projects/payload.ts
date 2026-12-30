@@ -37,7 +37,7 @@ const validateProjectFields = (body: ProjectPayload): string | null => {
     }
     return getTagNamesError(body.tags)
         || validateTextFields(body, {
-            title: 200, period_label: 80, thumbnail_image: imageInputLimit(body.thumbnail_image, 255),
+            title: 200, meta_title: 300, period_label: 80, thumbnail_image: imageInputLimit(body.thumbnail_image, 255),
             featured_image: imageInputLimit(body.featured_image, 3000), demo_url: 500, project_url: 500, github_url: 500,
             description: 'text', excerpt: 'text', meta_description: 'text', meta_keywords: 'text',
             detailed_description: 'longtext', content: 'longtext', content_html: 'longtext', content_text: 'longtext'

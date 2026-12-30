@@ -61,7 +61,7 @@ module.exports = {
         const columns = compact ? `id, title, slug, description, short_description, detailed_description,
             content, content_html, content_text, thumbnail_image, featured_image, demo_url, github_url,
             technologies, start_date, end_date, is_ongoing, is_operating, period_label, status, is_featured, is_published, display_order,
-            view_count, meta_keywords, created_at, updated_at, excerpt, meta_description,
+            view_count, meta_title, meta_keywords, created_at, updated_at, excerpt, meta_description,
             (SELECT size_bytes FROM media_files
              WHERE filename = CONVERT(SUBSTRING_INDEX(projects.featured_image, '/', -1) USING ascii)
              AND projects.featured_image = CONCAT('https://noonday.io/api/media/', filename)) AS featured_image_bytes,

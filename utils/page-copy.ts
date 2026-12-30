@@ -24,9 +24,9 @@ aboutContactTitle aboutContactDescription aboutContactLink aboutContactUrl about
 projectsSearch projectsMeta projectsContactLabel projectsContactTitle projectsContactDescription
 projectsContactLink projectsContactUrl projectsGithub projectFeatured projectBack projectRelated blogBack
 blogRelated blogIntro blogSearch blogMeta blogCommentsGuide blogCommentsPlaceholder blogCommentsEmpty
-rssDescription contactLabel contactGuideTitle contactGuide contactReceipt contactDisabledDescription
-contactAlternative contactRequired contactHours footerName footerDescription footerSocial footerAdmin
-footerCopyright maintenanceLabel maintenanceDescription
+rssTitle rssDescription contactLabel contactGuideTitle contactGuide contactReceipt
+contactDisabledDescription contactAlternative contactRequired contactHours footerName footerDescription
+footerSocial footerAdmin footerCopyright maintenanceLabel maintenanceDescription
 `.trim().split(/\s+/));
 
 export function validCopyField(field: string, value: string) {

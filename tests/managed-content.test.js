@@ -132,3 +132,16 @@ test('목록 설정은 실제 정렬 키, 표시 여부, 안전한 색상과 글
         assert.ok(normalize('display_options', bad).error);
     }
 });
+
+test('문의 알림은 기존 일괄 설정과 독립 스위치를 지원하고 문자가 들어오면 거절한다', () => {
+    const { mailSettings } = require('../utils/editor-settings');
+    const old = { enabled: true, sender: 'send@example.org', owner: 'team@example.org' };
+    assert.equal(mailSettings(old).visitorEnabled, true);
+    assert.equal(mailSettings(old).ownerEnabled, true);
+    assert.equal(mailSettings({ ...old, enabled: false, ownerEnabled: true }), null);
+    assert.equal(mailSettings({ ...old, visitorEnabled: false, ownerEnabled: false }), null);
+    for (const key of ['ownerEnabled', 'visitorEnabled']) {
+        assert.ok(normalize('mail_settings', { ...mailDefaults, ...old, [key]: false }).settings);
+        assert.ok(normalize('mail_settings', { ...mailDefaults, ...old, [key]: 'false' }).error);
+    }
+});

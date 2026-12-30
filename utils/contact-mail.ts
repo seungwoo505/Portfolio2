@@ -41,6 +41,7 @@ function loadContactTransport(file = '/etc/portfolio2/contact-mail.json'): Trans
 }
 
 async function sendContactEmails(transport: Transporter, { id, name, email, subject, message }: Inquiry, config: MailSettings) {
+    if (!config.enabled) return;
     const displayName = name.replace(/[\r\n]+/g, ' ');
     const title = subject.replace(/[\r\n]+/g, ' ') || config.noSubject;
     const fields = { id: String(id), name: displayName, email, subject: title, message };
@@ -69,6 +70,7 @@ async function sendContactEmails(transport: Transporter, { id, name, email, subj
     ];
 
     await Promise.all(mails.map(async ({ recipient, ...mail }) => {
+        if (recipient === 'visitor' ? !config.visitorEnabled : !config.ownerEnabled) return;
         try {
             const info = await transport.sendMail({ from: { name: senderName, address: sender }, ...mail });
             if (info?.rejected?.length) logger.warn('문의 메일 수신 거절', { contactId: id, recipient });

@@ -80,12 +80,13 @@ module.exports = {
                 is_published || false,
                 display_order || 0,
                 meta_keywords || null,
-                data.is_operating ?? false, data.period_label?.trim() || null, data.legacy_cover_file || null
+                data.is_operating ?? false, data.period_label?.trim() || null, data.legacy_cover_file || null,
+                data.meta_title || null
             ];
 
             const query = `
-                INSERT INTO projects (title, slug, description, detailed_description, content, content_json, content_html, content_text, excerpt, meta_description, thumbnail_image, featured_image, demo_url, github_url, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order, meta_keywords, is_operating, period_label, legacy_cover_file)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO projects (title, slug, description, detailed_description, content, content_json, content_html, content_text, excerpt, meta_description, thumbnail_image, featured_image, demo_url, github_url, start_date, end_date, is_ongoing, status, is_featured, is_published, display_order, meta_keywords, is_operating, period_label, legacy_cover_file, meta_title)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `;
             const result = await insert(() => db.query(query, sanitizedData));
             const projectId = result.insertId;
@@ -162,6 +163,7 @@ module.exports = {
             if (content_html !== undefined) updateFields.push('content_html = ?'), updateValues.push(content_html);
             if (content_text !== undefined) updateFields.push('content_text = ?'), updateValues.push(content_text);
             if (excerpt !== undefined) updateFields.push('excerpt = ?'), updateValues.push(excerpt);
+            if (data.meta_title !== undefined) updateFields.push('meta_title = ?'), updateValues.push(data.meta_title || null);
             if (meta_description !== undefined) updateFields.push('meta_description = ?'), updateValues.push(meta_description);
             if (thumbnail_image !== undefined) updateFields.push('thumbnail_image = ?'), updateValues.push(thumbnail_image);
             if (featured_image !== undefined) updateFields.push('featured_image = ?'), updateValues.push(featured_image);

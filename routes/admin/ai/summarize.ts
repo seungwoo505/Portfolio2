@@ -162,7 +162,7 @@ router.post('/ai/summarize',
             const normalizedTechTags = normalizeTechTags(techTags);
             const preprocessedContent = preprocessContent(validatedContent);
 
-            const contentAiService = await configuredService();
+            const contentAiService = await configuredService(normalizedTechTags);
             if (includeKeywords) {
                 const result = await withTimeout(req, res, (signal: AbortSignal) =>
                     contentAiService.generateSummaryAndKeywords(preprocessedContent, normalizedTechTags, signal)

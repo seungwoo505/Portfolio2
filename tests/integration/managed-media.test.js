@@ -40,6 +40,7 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
     const connection = await pool.getConnection();
     try {
         await require('../../migrations/016_managed_content.ts').up(connection);
+        await require('../../migrations/017_public_controls.ts').up(connection);
     } finally {
         connection.release();
     }
@@ -152,7 +153,7 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
     let id;
     const project = '/admin/projects/slug/media-project';
     await t.test('표지, 갤러리, 본문은 자체 주소만 저장하고 저장 실패 시 이전 상태를 보존한다', async () => {
-        const input = { title: 'media project', slug: 'media-project', description: '설명', featured_image: source1,
+        const input = { title: 'media project', meta_title: '내 검색 제목', slug: 'media-project', description: '설명', featured_image: source1,
             images: [{ image_url: source2, alt_text: '두 번째 사진' }, { image_url: url, alt_text: '직접' }],
             content_html: '<img src="' + source2 + '">', is_published: true };
         const row = await request('/admin/projects', 'POST', input, 'super_admin', 201);
@@ -165,6 +166,12 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         assert.equal((await metadata(200)).filename, filename);
         assert.equal((await metadata(200)).stream_sha256, hash(await fs.readFile(join(dir, 'stream.mp4'))));
         const detail = await request('/public/projects/media-project?projection=detail');
+        assert.equal(detail.meta_title, '내 검색 제목');
+        await request(project, 'PUT', { meta_title: '수정 제목' });
+        assert.equal((await request(project)).meta_title, '수정 제목');
+        await request(project, 'PUT', { meta_title: 'a'.repeat(301) }, 'super_admin', 400);
+        await request(project, 'PUT', { meta_title: null });
+        assert.equal((await request(project)).meta_title, null);
         assert.equal(detail.featured_image_bytes, gif.length);
         assert.deepEqual(detail.images.map(image => image.image_url), [url, url]);
         assert.ok(!JSON.stringify(detail).includes('.example'));

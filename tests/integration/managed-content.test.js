@@ -96,6 +96,7 @@ test('공개 연락처와 소셜 링크를 한 번만 통합하고 삭제·비�
         ('feature.contact_phone','1234',0),('robots_index','false',0)`);
     const migrate = require('../../migrations/017_public_controls').up;
     await migrate(db);
+    await db.query("INSERT INTO projects (title,slug,description,meta_title) VALUES ('제목','entry','설명','검색 제목')");
     const { stubRootModule } = require('../helpers/module-loader');
     stubRootModule('db.ts', pool);
     const profile = require('../../models/personal-info');
@@ -112,6 +113,7 @@ test('공개 연락처와 소셜 링크를 한 번만 통합하고 삭제·비�
     await db.query('DELETE FROM social_links');
     await db.query("UPDATE site_settings SET is_public = 0 WHERE setting_key='contact_email'");
     await migrate(db);
+    assert.equal((await db.query('SELECT meta_title FROM projects'))[0][0].meta_title, '검색 제목');
     const cleared = await profile.get({ publicOnly: true });
     assert.ok(!cleared.email && !cleared.github_url);
     assert.deepEqual(cleared.social_links, []);

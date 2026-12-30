@@ -11,6 +11,8 @@ export const imageFormats = ['jpeg', 'png', 'gif', 'webp'];
 
 export const mailDefaults = {
     enabled: false,
+    visitorEnabled: true,
+    ownerEnabled: true,
     sender: '',
     owner: '',
     senderName: 'noonday',
@@ -48,6 +50,7 @@ export const aiDefaults = {
 };
 
 export const editorDefaults = {
+    providerConfigured: Boolean(process.env.OPENAI_API_KEY?.trim()),
     mail_settings: mailDefaults,
     ai_settings: aiDefaults,
     keywordCeiling,
@@ -71,7 +74,8 @@ const list = (value: unknown, max: number, size: number) =>
 
 export function validMail(value: unknown): value is MailSettings {
     if (!record(value) || Object.keys(value).some(key => !Object.hasOwn(mailDefaults, key)) ||
-        typeof value.enabled !== 'boolean' || !text(value.senderName, 80) ||
+        typeof value.enabled !== 'boolean' || typeof value.visitorEnabled !== 'boolean' ||
+        typeof value.ownerEnabled !== 'boolean' || !text(value.senderName, 80) ||
         !text(value.noSubject, 100) || /[{}]/.test(value.noSubject)) return false;
     for (const address of [value.owner, value.sender]) {
         if (!value.enabled && address === '') continue;
@@ -88,7 +92,7 @@ export function validMail(value: unknown): value is MailSettings {
 
 export function mailSettings(value: unknown) {
     const config = record(value) ? { ...mailDefaults, ...value } : mailDefaults;
-    return validMail(config) && config.enabled ? config : null;
+    return validMail(config) && config.enabled && (config.visitorEnabled || config.ownerEnabled) ? config : null;
 }
 
 export function validAi(value: unknown): value is AiSettings {
@@ -146,7 +150,8 @@ export function validateEditorSetting(key: string, value: unknown, isPublic?: bo
     const config = { value, type: editorTypes[key], is_public: hidden ? false : isPublic ?? true };
     switch (key) {
         case 'mail_settings':
-            if (!validMail(value)) return { error: '메일 주소, 제목, 본문과 치환 항목을 확인해 주세요.' };
+            if (record(value)) config.value = { visitorEnabled: true, ownerEnabled: true, ...value };
+            if (!validMail(config.value)) return { error: '메일 주소, 제목, 본문과 치환 항목을 확인해 주세요.' };
             break;
         case 'ai_settings':
             if (!validAi(value)) return { error: '요약 길이, 키워드 수, 모델명과 기술 용어 목록을 확인해 주세요.' };

@@ -126,3 +126,34 @@ test('관리자가 넣은 한글·기호·공백이 포함된 기술명과 우�
     configured.settings.techTerms = [];
     assert.deepEqual(configured.extractTechKeywords('React'), []);
 });
+
+test('작성기에는 적용 중인 요약 길이와 외부 연동 설정 여부만 반환한다', async t => {
+    const { aiDefaults } = require('../utils/editor-settings');
+    t.mock.method(settings, 'getValue', async () => ({
+        ...aiDefaults, summaryLength: 211, model: 'private-model', techTerms: ['비공개 사전']
+    }));
+    for (const enabled of [true, false]) {
+        service.provider = enabled ? { apiKey: 'fixture-secret', model: 'fixture' } : undefined;
+        const { status, body } = await requestJson(router, '/ai/options');
+        assert.equal(status, 200);
+        assert.deepEqual(body, { success: true, data: { summaryLength: 211, providerConfigured: enabled } });
+    }
+});
+
+test('로컬 단독·통합 생성에 선택한 태그를 합치고 다음 문서의 사전은 오염시키지 않는다', async t => {
+    configureProvider(t, false);
+    const { aiDefaults } = require('../utils/editor-settings');
+    const stored = { ...aiDefaults, keywordCount: 1, techTerms: ['Admin.tool'] };
+    t.mock.method(settings, 'getValue', async () => stored);
+    const content = 'Selected.lib와 Admin.tool을 이용해 데이터를 정리했습니다.';
+    for (const path of ['/ai/keywords', '/ai/summarize']) {
+        const result = await requestJson(router, path, {
+            method: 'POST', body: { content, includeKeywords: true, techTags: [' Selected.lib ', { name: 'Selected.lib' }] }
+        });
+        assert.equal(result.status, 200);
+        assert.deepEqual(result.body.data.keywords, ['Selected.lib']);
+    }
+    const next = await requestJson(router, '/ai/keywords', { method: 'POST', body: { content } });
+    assert.deepEqual(next.body.data.keywords, ['Admin.tool']);
+    assert.deepEqual(stored.techTerms, ['Admin.tool']);
+});

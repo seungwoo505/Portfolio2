@@ -141,10 +141,11 @@ test('이전 JS 적용 기록은 같은 이름의 TS 마이그레이션 재실�
     assert.deepEqual(fixture.recorded, migrationNames.slice(5));
     assert.deepEqual([...fixture.names], [...applied, ...fixture.recorded], '기존 이력을 변경하지 않는다');
     const changes = fixture.statements.filter(({ sql }) => /^ALTER TABLE (blog_posts|projects|experiences) /.test(sql));
-    assert.equal(changes.length, 3);
+    assert.equal(changes.length, 4);
     assert.equal(changes[0].sql, 'ALTER TABLE experiences ADD COLUMN achievements JSON NULL');
     assert.match(changes[1].sql, /^ALTER TABLE projects ADD COLUMN IF NOT EXISTS is_operating/);
     assert.match(changes[2].sql, /^ALTER TABLE blog_posts ADD COLUMN IF NOT EXISTS home_order/);
+    assert.equal(changes[3].sql, 'ALTER TABLE projects ADD COLUMN IF NOT EXISTS meta_title VARCHAR(300) NULL');
     assert.equal(fixture.closed, 1);
 });
 

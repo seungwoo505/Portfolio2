@@ -92,7 +92,7 @@ router.get('/contact/status', async (req: Request, res: Response) => {
     try {
         const enabled = await isContactFormEnabled();
         const copy = enabled && req.app.locals.contactTransport && mailSettings(await SiteSettings.getValue('mail_settings'));
-        return sendSuccess(res, copy ? { enabled, emailCopy: true } : { enabled });
+        return sendSuccess(res, copy?.visitorEnabled ? { enabled, emailCopy: true } : { enabled });
     } catch (error) {
         return fail(res, error, req, '문의 접수 설정을 확인하지 못했습니다.');
     }

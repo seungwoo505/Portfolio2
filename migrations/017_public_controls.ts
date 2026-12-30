@@ -2,6 +2,7 @@ import type { Connection, ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import { webAddress } from '../utils/social-link';
 
 export async function up(connection: Connection) {
+    await connection.query('ALTER TABLE projects ADD COLUMN IF NOT EXISTS meta_title VARCHAR(300) NULL');
     await connection.beginTransaction();
     try {
         const [seed] = await connection.execute<ResultSetHeader>(`INSERT IGNORE INTO site_settings

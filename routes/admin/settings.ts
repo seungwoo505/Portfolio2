@@ -42,7 +42,13 @@ const { normalizeSettingsPayload } = require('./settings/validation');
  *                 defaults:
  *                   type: object
  *                   properties:
- *                     mail_settings: { type: object }
+ *                     providerConfigured: { type: boolean }
+ *                     mail_settings:
+ *                       type: object
+ *                       properties:
+ *                         enabled: { type: boolean }
+ *                         visitorEnabled: { type: boolean }
+ *                         ownerEnabled: { type: boolean }
  *                     ai_settings: { type: object }
  *                     keywordCeiling: { type: integer }
  *                     uploadCeiling: { type: integer }

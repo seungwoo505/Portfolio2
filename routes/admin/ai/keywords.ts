@@ -138,7 +138,7 @@ router.post('/ai/keywords',
             const normalizedTechTags = normalizeTechTags(techTags);
             const preprocessedContent = preprocessContent(validatedContent);
 
-            const contentAiService = await configuredService();
+            const contentAiService = await configuredService(normalizedTechTags);
             const normalizedMaxKeywords = normalizeMaxKeywords(maxKeywords === undefined ? contentAiService.settings.keywordCount : maxKeywords);
             const keywords = await withTimeout(req, res, (signal: AbortSignal) =>
                 contentAiService.extractKeywords(preprocessedContent, normalizedMaxKeywords, normalizedTechTags, signal)

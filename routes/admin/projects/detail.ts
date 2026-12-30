@@ -88,6 +88,11 @@ const router: Router = express.Router();
  *                           type: string
  *                           description: 요약
  *                           nullable: true
+ *                         meta_title:
+ *                           type: string
+ *                           nullable: true
+ *                           maxLength: 300
+ *                           description: 검색과 공유용 제목. 비워 두면 프로젝트 제목을 사용합니다.
  *                         meta_description:
  *                           type: string
  *                           description: SEO 설명
@@ -311,6 +316,11 @@ const router: Router = express.Router();
  *                 type: string
  *                 description: 요약
  *                 nullable: true
+ *               meta_title:
+ *                 type: string
+ *                 nullable: true
+ *                 maxLength: 300
+ *                 description: 검색과 공유용 제목. 비워 두면 프로젝트 제목을 사용합니다.
  *               meta_description:
  *                 type: string
  *                 description: SEO 설명
@@ -443,6 +453,11 @@ const router: Router = express.Router();
  *                           type: string
  *                           description: 요약
  *                           nullable: true
+ *                         meta_title:
+ *                           type: string
+ *                           nullable: true
+ *                           maxLength: 300
+ *                           description: 검색과 공유용 제목. 비워 두면 프로젝트 제목을 사용합니다.
  *                         meta_description:
  *                           type: string
  *                           description: SEO 설명

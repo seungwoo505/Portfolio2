@@ -134,7 +134,7 @@ test('admin AI summarize normalizes false-like includeKeywords values', async ()
         maxLength: 160,
         techTags: ['Node.js']
     }]);
-    assert.deepEqual(requiredPermissions, ['blog.create', 'blog.create']);
+    assert.deepEqual(requiredPermissions, ['blog.create', 'blog.create', 'blog.create']);
 });
 
 test('admin AI summarize rejects invalid includeKeywords values', async () => {
