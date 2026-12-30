@@ -67,7 +67,7 @@ router.get('/projects/covers/:file', async (req: Request, res: Response) => {
  *     tags:
  *       - Projects
  *     security: []
- *     description: 게시된 프로젝트만 반환합니다. data의 skills와 tags는 이름 배열, images는 이미지 URL 배열이며 pagination은 최상위 필드입니다.
+ *     description: 게시된 프로젝트만 반환합니다. 프로젝트를 끄면 목록은 빈 배열이며 상세와 조회수, 표지는 404입니다. data의 skills와 tags는 이름 배열, images는 이미지 URL 배열이며 pagination은 최상위 필드입니다.
  *     parameters:
  *       - in: query
  *         name: projection

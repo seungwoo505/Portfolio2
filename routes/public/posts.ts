@@ -27,7 +27,7 @@ router.use('/posts', preventContentCaching);
  *     tags:
  *       - Blog
  *     security: []
- *     description: 게시된 글만 반환합니다. data의 tags는 태그 이름 배열이며 pagination은 최상위 필드입니다.
+ *     description: 게시된 글만 반환합니다. 블로그를 끄면 목록은 빈 배열이며 상세와 조회수, 댓글은 404입니다. data의 tags는 태그 이름 배열이며 pagination은 최상위 필드입니다.
  *     parameters:
  *       - in: query
  *         name: projection
@@ -398,6 +398,12 @@ router.use('/posts', preventContentCaching);
  *                     - data
  *       '400':
  *         description: 요청 값 또는 형식이 올바르지 않음
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/ErrorResponse'
+ *       '404':
+ *         description: 블로그가 비활성화됨
  *         content:
  *           application/json:
  *             schema:

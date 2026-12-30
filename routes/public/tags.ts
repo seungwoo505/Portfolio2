@@ -22,7 +22,7 @@ const router: Router = express.Router();
  *     tags:
  *       - Tags
  *     security: []
- *     description: 사용 횟수 내림차순, 이름 오름차순으로 반환합니다. 인기 태그 조회 외에는 페이지 크기 제한이 없습니다.
+ *     description: 활성화된 섹션의 발행 콘텐츠에 연결된 태그와 해당 사용 횟수만 표시합니다. 사용 횟수 내림차순, 이름 오름차순으로 반환합니다. 인기 태그 조회 외에는 페이지 크기 제한이 없습니다.
  *     parameters:
  *       - in: query
  *         name: type
@@ -119,7 +119,10 @@ router.get('/tags', preventContentCaching, async (req: Request, res: Response) =
             return badRequest(res, 'popular 값은 boolean이어야 합니다.');
         }
 
-        const data = popular.value === true ? await Tags.getPopular(limit, { type, publicOnly: true }) : await Tags.getAll({ type });
+        const publicSections = res.locals.publicSections ?? { blog: true, projects: true };
+        const data = popular.value === true
+            ? await Tags.getPopular(limit, { type, publicOnly: true, publicSections })
+            : await Tags.getAll({ type, publicSections });
         return sendSuccess(res, data);
     } catch (error) {
         return fail(res, error, req, '태그 정보를 가져오는데 실패했습니다.');

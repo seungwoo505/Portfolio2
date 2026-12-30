@@ -35,6 +35,20 @@ module.exports = {
         return parseSettingValue(setting);
     },
 
+    async getPublicAccess() {
+        const rows = await executeQuery(
+            'SELECT setting_key, setting_value, setting_type FROM site_settings WHERE setting_key IN (?, ?, ?)',
+            [storageKey('maintenance_mode'), 'enable_blog', 'enable_projects']
+        );
+        const values = Object.fromEntries(rows.map(row => [row.setting_key, parseSettingValue(row)]));
+        const enabled = (key: string) => ![false, 0, '0', 'false'].includes(values[key]);
+        return {
+            maintenance: values[storageKey('maintenance_mode')] === true,
+            blog: enabled('enable_blog'),
+            projects: enabled('enable_projects')
+        };
+    },
+
     async getPublicSettings() {
         const settings = await this.getAll(true);
 

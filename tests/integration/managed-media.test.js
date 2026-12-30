@@ -71,7 +71,7 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
     app.use(express.json());
     app.use(require('../../middleware/request-timeout').requestTimeoutMiddleware);
     app.use('/admin', require('../../routes/admin'));
-    app.use('/public', require('../../routes/public'));
+    app.use('/public', require('../../middleware/maintenance').maintenance, require('../../routes/public'));
     server = await startRouterServer(app);
     const request = async (path, method = 'GET', payload, role = 'super_admin', expected = 200) => {
         const file = payload instanceof FormData;
@@ -167,6 +167,24 @@ test('격리 MariaDB에서 관리자 이미지 저장, 공개 상태와 7일 보
         assert.equal((await metadata(200)).stream_sha256, hash(await fs.readFile(join(dir, 'stream.mp4'))));
         const detail = await request('/public/projects/media-project?projection=detail');
         assert.equal(detail.meta_title, '내 검색 제목');
+        await query("INSERT INTO tags (name, slug, type) VALUES ('공개 프로젝트', 'project-tag', 'project')");
+        await query("INSERT INTO tag_usage (tag_id, content_type, content_id) SELECT id, 'project', ? FROM tags WHERE slug = 'project-tag'", [id]);
+        const tags = () => request('/public/tags');
+        assert.equal((await tags())[0].usage_count, 1);
+        const publish = value => request('/admin/settings', 'PUT', { settings: { enable_projects: { value, type: 'boolean' } } });
+        await publish(false);
+        assert.deepEqual(await tags(), []);
+        await metadata(404);
+        assert.deepEqual(await request('/public/projects?limit=1'), []);
+        await request('/public/projects/media-project', 'GET', undefined, null, 404);
+        assert.equal((await request(project)).title, input.title);
+        await request('/admin/settings', 'PUT', { settings: { site_logo: { value: url, is_public: true } } });
+        await metadata(200);
+        await request('/admin/settings', 'PUT', { settings: { site_logo: { value: '', is_public: true } } });
+        await metadata(404);
+        await publish(true);
+        assert.equal((await request('/public/tags?type=project&popular=true'))[0].usage_count, 1);
+        await metadata(200);
         await request(project, 'PUT', { meta_title: '수정 제목' });
         assert.equal((await request(project)).meta_title, '수정 제목');
         await request(project, 'PUT', { meta_title: 'a'.repeat(301) }, 'super_admin', 400);

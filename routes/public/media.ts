@@ -55,7 +55,7 @@ const router = Router();
 router.get('/media/:filename', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const filename = req.params.filename;
-    const data = filenamePattern.test(filename) ? await getPublicImage(filename) : null;
+    const data = filenamePattern.test(filename) ? await getPublicImage(filename, res.locals.publicSections) : null;
     if (!data) return res.status(404).json({ success: false, message: '공개 이미지를 찾을 수 없습니다.' });
     res.json({ success: true, data });
 });

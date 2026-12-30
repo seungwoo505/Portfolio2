@@ -53,6 +53,12 @@ test('공개 인기 태그는 발행된 글만 세고 관리자 전체 사용량
         const show = async url => (await requestJson(router, url)).body.data.map(r => [r.name, r.usage_count]);
         assert.deepEqual(await show('/tags?popular=true'), [['공개', 1]]);
         assert.deepEqual(await show('/tags?popular=true&type=project'), [['작업', 1]]);
+        const tags = async publicSections => (await Tags.getAll({ publicSections })).map(row => [row.name, row.usage_count]);
+        assert.deepEqual((await show('/tags')).map(pair => pair[1]), [1, 1]);
+        assert.deepEqual(await tags({ blog: true, projects: false }), [['공개', 1]]);
+        assert.deepEqual(await tags({ blog: false, projects: true }), [['작업', 1]]);
+        assert.deepEqual(await tags({ blog: false, projects: false }), []);
+        assert.deepEqual(await Tags.getPopular(10, { publicOnly: true, publicSections: { blog: false, projects: true } }), []);
         assert.deepEqual((await Tags.getPopular(10)).map(r => Number(r.usage_count)), [3, 2, 1]);
         db.exec('UPDATE blog_posts SET is_published = 0');
         assert.deepEqual(await show('/tags?popular=true'), []);

@@ -96,14 +96,14 @@ export async function syncImages(connection: PoolConnection, type: Owner, key: s
     }
 }
 
-export const getPublicImage = (filename: string) => executeQuerySingle(
+export const getPublicImage = (filename: string, { blog = true, projects = true } = {}) => executeQuerySingle(
     'SELECT f.filename, f.size_bytes, f.preview_sha256, f.br_sha256, f.video_sha256, f.stream_sha256 FROM media_files f ' +
     'JOIN media_usage u ON u.filename = f.filename WHERE f.filename = ? AND (' +
-    "(u.owner_type = 'project' AND EXISTS (SELECT 1 FROM projects WHERE id = u.owner_key AND is_published = 1)) OR " +
-    "(u.owner_type = 'blog' AND EXISTS (SELECT 1 FROM blog_posts WHERE id = u.owner_key AND is_published = 1)) OR " +
+    "(? AND u.owner_type = 'project' AND EXISTS (SELECT 1 FROM projects WHERE id = u.owner_key AND is_published = 1)) OR " +
+    "(? AND u.owner_type = 'blog' AND EXISTS (SELECT 1 FROM blog_posts WHERE id = u.owner_key AND is_published = 1)) OR " +
     "(u.owner_type = 'profile' AND u.owner_key = (SELECT MAX(id) FROM personal_info)) OR " +
     "(u.owner_type = 'settings' AND EXISTS (SELECT 1 FROM site_settings WHERE setting_key = u.owner_key AND is_public = 1))" +
-    ') LIMIT 1', [filename]
+    ') LIMIT 1', [filename, projects, blog]
 );
 
 export async function adminPreview(filename: string) {

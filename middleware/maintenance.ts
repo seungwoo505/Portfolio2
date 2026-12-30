@@ -1,9 +1,22 @@
 import type { NextFunction, Request, Response } from 'express';
 
 const SiteSettings = require('../models/site-settings');
+const { buildPaginationMeta, parsePagination } = require('../utils/pagination');
 
 async function maintenance(req: Request, res: Response, next: NextFunction) {
-    if (await SiteSettings.getValue('maintenance_mode') !== true) return next();
+    const { maintenance: paused, blog, projects } = await SiteSettings.getPublicAccess();
+    if (!paused) {
+        res.locals.publicSections = { blog, projects };
+        const closed = (!blog && /^\/posts(?:\/|$)/i.test(req.path)) ||
+            (!projects && /^\/projects(?:\/|$)/i.test(req.path));
+        if (!closed) return next();
+        res.set('Cache-Control', 'no-store');
+        if (['GET', 'HEAD'].includes(req.method) && /^\/(posts|projects)\/?$/i.test(req.path)) {
+            const filters = parsePagination(req.query, { defaultLimit: 10, maxLimit: 50 });
+            return res.json({ success: true, data: [], pagination: buildPaginationMeta(filters, 0) });
+        }
+        return res.status(404).json({ success: false, message: '공개된 콘텐츠를 찾을 수 없습니다.' });
+    }
     res.set('Cache-Control', 'no-store');
     if (req.method === 'GET' || req.method === 'HEAD') {
         if (/^\/settings\/?$/i.test(req.path)) {

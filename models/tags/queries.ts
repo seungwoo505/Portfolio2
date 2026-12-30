@@ -1,6 +1,10 @@
 const { executeQuery, executeQuerySingle } = require('../db-utils');
 
-const getAll = async ({ type = null } = {}) => {
+type PublicSections = { blog: boolean; projects: boolean };
+type TagFilter = { type?: string | null; publicSections?: PublicSections };
+
+const getAll = async ({ type = null, publicSections }: TagFilter = {}) => {
+    if (publicSections) return getPublicTags(publicSections, type);
     let query = `SELECT * FROM tags`;
     const params = [];
     if (type) {
@@ -11,29 +15,34 @@ const getAll = async ({ type = null } = {}) => {
     return await executeQuery(query, params);
 };
 
-const getPublicPopular = async (limit, type) => {
-    const project = type === 'project';
-    const params: any[] = [project ? 'project' : 'blog_post'];
+async function getPublicTags(sections: PublicSections, type: string | null, limit?: number) {
+    const sources = [];
+    if (sections.blog) sources.push(`SELECT tu.tag_id FROM tag_usage tu
+        JOIN blog_posts b ON b.id = tu.content_id WHERE tu.content_type = 'blog_post' AND b.is_published = 1`);
+    if (sections.projects) sources.push(`SELECT tu.tag_id FROM tag_usage tu
+        JOIN projects p ON p.id = tu.content_id WHERE tu.content_type = 'project' AND p.is_published = 1`);
+    if (!sources.length) return [];
+    const params: (string | number)[] = [];
     if (type) params.push(type);
-    params.push(limit);
+    if (limit !== undefined) params.push(limit);
     const rows = await executeQuery(`
         SELECT t.id, t.name, t.slug, t.description, t.color, t.type, t.created_at, t.updated_at, u.usage_count
         FROM tags t
         INNER JOIN (
-            SELECT tu.tag_id, COUNT(DISTINCT tu.content_id) AS usage_count
-            FROM tag_usage tu
-            INNER JOIN ${project ? 'projects' : 'blog_posts'} p ON p.id = tu.content_id
-            WHERE tu.content_type = ? AND p.is_published = 1
-            GROUP BY tu.tag_id
+            SELECT tag_id, COUNT(*) AS usage_count FROM (${sources.join(' UNION ALL ')}) visible_usage
+            GROUP BY tag_id
         ) u ON u.tag_id = t.id
         ${type ? 'WHERE t.type = ?' : ''}
-        ORDER BY u.usage_count DESC, t.name ASC LIMIT ?
+        ORDER BY u.usage_count DESC, t.name ASC ${limit !== undefined ? 'LIMIT ?' : ''}
     `, params);
     return rows.map(row => ({ ...row, usage_count: Number(row.usage_count) }));
-};
+}
 
-const getPopular = async (limit = 10, { type = null, publicOnly = false } = {}) => {
-    if (publicOnly) return getPublicPopular(limit, type);
+const getPopular = async (limit = 10, { type = null, publicOnly = false, publicSections }: TagFilter & { publicOnly?: boolean } = {}) => {
+    if (publicOnly) return getPublicTags({
+        blog: type !== 'project' && publicSections?.blog !== false,
+        projects: type === 'project' && publicSections?.projects !== false
+    }, type, limit);
     let query = `SELECT * FROM tags WHERE usage_count > 0`;
     const params = [];
     if (type) {

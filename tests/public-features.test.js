@@ -6,6 +6,7 @@ const flags = {};
 stubRootModule(['models', 'db-utils.ts'], {});
 stubRootModule(['models', 'site-settings.ts'], {
     getValue: async key => flags[key],
+    getPublicAccess: async () => ({ maintenance: Boolean(flags.maintenance_mode), blog: flags.enable_blog !== false, projects: flags.enable_projects !== false }),
     getPublicSettings: async () => flags
 });
 const { maintenance } = require('../middleware/maintenance');
@@ -13,6 +14,7 @@ const { commentInput, allowComments } = require('../models/blog-comments');
 
 test('점검 중에는 설정과 배포 확인 경로도 사적인 내용을 내보내지 않는다', async () => {
     const res = {
+        locals: {},
         set() { return this; },
         status(value) { this.statusCode = value; return this; },
         json(body) { return body; }
@@ -29,6 +31,36 @@ test('점검 중에는 설정과 배포 확인 경로도 사적인 내용을 내
     assert.equal(res.statusCode, 503);
     flags.maintenance_mode = false;
     assert.equal(await request('/settings'), 'next');
+});
+
+test('꺼진 섹션은 목록을 비우고 상세, 댓글과 조회수 경로를 막으며 배포 확인과 다른 섹션은 유지한다', async t => {
+    t.after(() => { delete flags.enable_blog; delete flags.enable_projects; });
+    const res = {
+        locals: {},
+        set(name, value) { this[name] = value; return this; },
+        status(status) { this.statusCode = status; return this; },
+        json(body) { return body; }
+    };
+    const request = (path, method = 'GET') => maintenance({ method, path, query: { limit: '1' } }, res, () => 'next');
+    for (const [flag, root, other] of [['enable_blog', 'posts', 'projects'], ['enable_projects', 'projects', 'posts']]) {
+        flags[flag] = false;
+        const path = '/' + root;
+        const list = await request(path);
+        assert.equal(list.success, true);
+        assert.deepEqual(list.data, []);
+        assert.equal(list.pagination.total, 0);
+        assert.equal(list.pagination.limit, 1);
+        assert.equal(res['Cache-Control'], 'no-store');
+        assert.deepEqual((await request(path.toUpperCase() + '/', 'HEAD')).data, []);
+        for (const [suffix, method] of [['/slug', 'GET'], ['/slug/view', 'POST'], ['/slug/comments', 'GET'],
+            ['/slug/comments', 'POST'], ['/tag/name', 'GET'], ['/covers/cover.gif', 'GET']]) {
+            assert.equal((await request(path + suffix, method)).success, false);
+            assert.equal(res.statusCode, 404);
+        }
+        for (const permitted of ['/' + other, '/settings', '/contact', '/profile']) assert.equal(await request(permitted), 'next');
+        delete flags[flag];
+        assert.equal(await request(path + '/slug'), 'next');
+    }
 });
 
 test('댓글은 직접 켜고 블로그가 열려 있을 때만 공개로 받는다', async () => {
