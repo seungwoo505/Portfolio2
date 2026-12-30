@@ -111,7 +111,7 @@ test('다른 탭이 고친 문구는 유지하고 같은 문구 충돌은 거절
         method: 'PUT', body: { settings: { page_content: { base, value } } }
     });
     const first = { homeProjectsTitle: '작업' };
-    const second = { blogTitle: '새 글' };
+    const second = { blogTitle: '새 글', sortTitle: '가나다 순서', contactInvalidEmail: '형식 확인', detailFailed: '연결 오류' };
     assert.equal((await save({}, first)).status, 200);
     assert.equal((await save({}, second)).status, 200);
     assert.deepEqual((await site.getPublicSettings()).page_content, { ...first, ...second });
