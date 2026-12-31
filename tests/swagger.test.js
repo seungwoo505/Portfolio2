@@ -46,6 +46,13 @@ test('Swagger 명세는 실행 중인 모든 API 작업과 정확히 일치한�
     assert.deepEqual(documented, runtimeOperations());
 });
 
+test('Swagger 문서에서 관리자 경로를 공개 경로보다 먼저 표시한다', () => {
+    const paths = Object.keys(getSpec().paths);
+    const lastAdmin = paths.findLastIndex(path => path.startsWith('/admin/'));
+    const firstPublic = paths.findIndex(path => path.startsWith('/public/'));
+    assert.ok(lastAdmin >= 0 && lastAdmin < firstPublic);
+});
+
 test('작업 디렉터리가 바뀌어도 Swagger 라우트 주석을 찾는다', () => {
     const cwd = process.cwd();
     try {

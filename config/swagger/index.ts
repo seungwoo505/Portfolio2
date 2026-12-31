@@ -1,5 +1,6 @@
-const swaggerJsdoc = require("swagger-jsdoc");
+const { globSync } = require("node:fs");
 const path = require("path");
+const swaggerJsdoc = require("swagger-jsdoc");
 
 const { mountSwaggerDocs } = require("./mount");
 const { swaggerUiOptions } = require("./options");
@@ -11,10 +12,10 @@ type SwaggerPortOptions = {
     port: SwaggerPort;
 };
 
-const swaggerApis = [
-    path.resolve(__dirname, "../../routes/**/*.{ts,js}").replace(/\\/g, "/"),
-    path.resolve(__dirname, "../../app.{ts,js}").replace(/\\/g, "/")
-];
+const root = path.resolve(__dirname, "../..");
+const swaggerApis = ["routes/**/*.{ts,js}", "app.{ts,js}"]
+    .flatMap(pattern => globSync(pattern, { cwd: root }).sort())
+    .map(file => path.join(root, file).replace(/\\/g, "/"));
 
 const createSwaggerSpec = ({ port }: SwaggerPortOptions): object => swaggerJsdoc({
     failOnErrors: true,

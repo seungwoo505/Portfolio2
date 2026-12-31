@@ -46,16 +46,16 @@
     "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "express-rate-limit": "^8.5.2",
+    "express-rate-limit": "^8.7.6",
     "geoip-country": "5.0.202612190236",
     "helmet": "^8.2.0",
     "ipaddr.js": "2.3.0",
     "jsonwebtoken": "^9.0.2",
     "mdast-util-from-markdown": "2.0.2",
     "multer": "^2.1.1",
-    "mysql2": "^3.6.5",
+    "mysql2": "^3.26.7",
     "node-cache": "^5.1.2",
-    "nodemailer": "10.6.7",
+    "nodemailer": "11.4.1",
     "otpauth": "9.6.0",
     "parse5": "8.1.1",
     "qrcode": "1.5.4",
@@ -66,6 +66,14 @@
     "tsx": "^4.22.4",
     "winston": "^3.11.0",
     "winston-daily-rotate-file": "^5.0.0"
+  },
+  "overrides": {
+    "geoip-country": {
+      "ip-address": "10.7.8"
+    },
+    "swagger-jsdoc": {
+      "glob": "15.0.20"
+    }
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",

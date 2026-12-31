@@ -2,7 +2,7 @@ import type { Request, Response, RequestHandler } from 'express';
 import { isShared } from '../utils/redis-cache/shared';
 import { createValkeyRateStore } from './valkey-rate-store';
 
-const rateLimit = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const logger = require("../log");
 const { isVisitRequest } = require('../logger/request-meta');
 const { getRetryAfterSeconds } = require("../utils/rate-limit");
